@@ -27,9 +27,10 @@ run_id="lt$(date +%s)"
 per_call=$(( (count + parallel - 1) / parallel ))
 
 backlog() {
+  # A dict prints as one tab-separated line in tsv; a list prints one value per line and read would miss the second.
   az servicebus topic subscription show -g "$shared_rg" --namespace-name "$namespace" \
     --topic-name orders -n orders-subscriber \
-    --query "[countDetails.activeMessageCount, countDetails.deadLetterMessageCount]" -o tsv
+    --query "{active: countDetails.activeMessageCount, dead: countDetails.deadLetterMessageCount}" -o tsv
 }
 
 echo "run $run_id: $count orders, $parallel parallel calls of $per_call -> $publisher"

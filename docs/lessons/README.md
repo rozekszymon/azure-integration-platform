@@ -30,6 +30,8 @@ where the repository applies it.
 | Make MessageId unique per sender call, not per run. | Parallel senders sharing a run id produced duplicate MessageIds; with duplicate detection on, those messages would be dropped without an error. | `src/Publisher/PublishOrders.cs` |
 | Settle messages explicitly: dead-letter a body that can never be processed, throw on transient failures. | Retrying a malformed message until max delivery count only delays the dead-letter queue. | `src/Subscriber/ProcessOrder.cs` |
 | Size the consumer, not the namespace, for throughput. | 10,000 orders were accepted in 30 s; one Basic-plan subscriber drained them at about 26 messages per second (p95 end-to-end latency 333 s, all of it queue wait). | [load test](../../tools/loadtest/servicebus-load.sh) |
+| Pay for explicit settlement with consumer concurrency, not by going back to auto-complete. | `CompleteMessageAsync` adds one round trip per message: with one Basic instance the drain of 10,000 orders went from 26 to 22 messages per second (p95 333 s to 398 s). | `src/Subscriber/ProcessOrder.cs`, `host.json` |
+| Make a load script verify every call: HTTP status, the `sent` count, unique MessageIds and the dead-letter count. | The first 10,000-order run reported success while 3 of 10 calls had failed and 3,000 orders were never sent. | `tools/loadtest/servicebus-load.sh` |
 
 ## Terraform
 

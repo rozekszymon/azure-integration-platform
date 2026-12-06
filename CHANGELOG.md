@@ -2,6 +2,12 @@
 
 All notable changes to this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Load test script: the backlog query returns active and dead-letter counts on one line, so the dead-letter
+  column is filled again.
+- Lessons: the cost of explicit settlement on a single consumer instance, and what a load script must verify.
+
 ## 0.1.0 (2026-12-06)
 
 First public release.
