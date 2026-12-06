@@ -42,3 +42,4 @@ where the repository applies it.
 | --- | --- | --- |
 | Keep every `count` and `for_each` known at plan: bool flags, object inputs, static map keys, no `depends_on` on modules. | azurerm fails with *Invalid count argument* when a key or count depends on an ID created in the same apply. | `.claude/skills/azure-terraform-module/SKILL.md` |
 | Run a full mocked `terraform plan` of the example in CI. | It proves the layers wire together without an Azure login. It does not prove role scopes or app behaviour: that takes a live smoke test. | `terraform/examples/integration_platform/tests` |
+| Destroy from the pipeline identity, or give the person running `terraform destroy` a Key Vault data-plane role first. | With RBAC Key Vaults only the pipeline identity can read secrets; a destroy run by a subscription Owner failed in refresh with 403 on the secret. | [setup guide](../setup/README.md) |
