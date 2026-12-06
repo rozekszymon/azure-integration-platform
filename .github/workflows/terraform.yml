@@ -1,0 +1,92 @@
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+      - run: terraform fmt -check -recursive -diff
+
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.find.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        run: echo "dirs=$(find terraform -name versions.tf -exec dirname {} \; | sort | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJson(needs.discover.outputs.dirs) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17"
+      - run: terraform -chdir="${{ matrix.dir }}" init -backend=false -input=false
+      - run: terraform -chdir="${{ matrix.dir }}" validate
+      - name: terraform test (mocked providers, no Azure credentials)
+        if: startsWith(matrix.dir, 'terraform/examples/')
+        run: terraform -chdir="${{ matrix.dir }}" test
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check terraform-docs output is up to date
+        run: |
+          curl -sSfL --retry 3 --retry-all-errors -o terraform-docs.tar.gz https://github.com/terraform-docs/terraform-docs/releases/download/v0.25.1/terraform-docs-v0.25.1-linux-amd64.tar.gz
+          tar -xzf terraform-docs.tar.gz terraform-docs
+          sudo mv terraform-docs /usr/local/bin/
+          ./scripts/docs.sh
+          git diff --exit-code -- '*.md' || (echo "Run ./scripts/docs.sh and commit the README changes." && exit 1)
+
+  pipelines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint (GitHub workflows and the example caller)
+        run: |
+          bash <(curl -sSfL --retry 3 --retry-all-errors https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color .github/workflows/*.yml pipelines/github/*.yml
+      - name: Azure DevOps YAML parses
+        run: |
+          python3 - <<'PY'
+          import glob, yaml
+          files = glob.glob("pipelines/azure-devops/**/*.yml", recursive=True)
+          for f in files:
+              yaml.safe_load(open(f))
+              print("ok", f)
+          assert files, "no Azure DevOps pipelines found"
+          PY
+
+  apps:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.x"
+      # Analyzers (SonarAnalyzer, Meziantou, Roslynator, .NET AnalysisMode All) fail the build on any warning:
+      # see src/Directory.Build.props and src/.editorconfig.
+      - run: dotnet build Samples.slnx --configuration Release
+      - run: dotnet test --solution Samples.slnx --configuration Release --no-build

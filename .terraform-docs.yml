@@ -1,0 +1,27 @@
+# Generates the inputs/outputs tables in each module README.
+# Run from the repository root: ./scripts/docs.sh (or the pre-commit hook).
+formatter: markdown table
+
+settings:
+  anchor: false
+  default: true
+  escape: true
+  hide-empty: true
+  html: true
+  indent: 2
+  lockfile: false
+  required: true
+  sensitive: true
+  type: true
+
+sort:
+  enabled: true
+  by: required
+
+output:
+  file: README.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->

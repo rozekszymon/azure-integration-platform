@@ -1,0 +1,233 @@
+# Reusable workflow: one environment of a Terraform root module.
+#
+#   plan    terraform plan, summary on the run page, plan file saved as an artifact
+#   deploy  waits for approval, applies exactly the reviewed plan, then (optionally) deploys
+#           function app packages built earlier in the caller, using names from terraform output
+#
+# Approvals come from GitHub Environments: plan runs in "<environment>-plan" (no reviewers),
+# deploy runs in "<environment>" (required reviewers, main only). Both log in to Azure with OIDC,
+# so no client secret is stored anywhere. Setup: pipelines/README.md.
+#
+# Variables (Environment or repository level):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#   TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER
+# Optional secret in "<environment>-plan":
+#   TF_VARS_JSON  e.g. {"external_api_client_secret": "..."}, exported as TF_VAR_* for plan
+name: terraform-deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment that gates deploy, e.g. dev, tst, acc, prd. Plan runs in "<environment>-plan".
+        type: string
+        required: true
+      working_directory:
+        description: Root module to plan and apply, e.g. terraform/examples/integration_platform.
+        type: string
+        required: true
+      var_file:
+        description: tfvars file relative to working_directory. Defaults to environments/<environment>.tfvars.
+        type: string
+        default: ""
+      state_key:
+        description: Blob name of the state file. Defaults to <working_directory basename>-<environment>.tfstate.
+        type: string
+        default: ""
+      apply:
+        description: Apply the plan after approval. False gives a plan-only run (pull requests, ProvisionInfra off).
+        type: boolean
+        default: true
+      function_apps:
+        description: >-
+          Optional JSON map of terraform output name -> artifact name, e.g.
+          {"publisher_function_app_name": "app-Publisher"}. Each artifact is zip-deployed to the
+          function app named by that output, after apply.
+        type: string
+        default: ""
+      terraform_version:
+        type: string
+        default: "~1.17"
+      plan_retention_days:
+        description: Days to keep the plan artifact. A plan file can contain secrets, so keep it short.
+        type: number
+        default: 3
+    outputs:
+      has_changes:
+        description: "true when the plan has changes."
+        value: ${{ jobs.plan.outputs.has_changes }}
+      outputs_json:
+        description: Non-sensitive root outputs as a flat JSON object, read after apply.
+        value: ${{ jobs.deploy.outputs.outputs_json }}
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  plan:
+    name: plan (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-plan
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ secrets.TFSTATE_STORAGE_ACCOUNT || vars.TFSTATE_STORAGE_ACCOUNT }}
+      TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+      STATE_KEY: ${{ inputs.state_key }}
+      WORKDIR: ${{ inputs.working_directory }}
+      ENVIRONMENT: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+            -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+            -backend-config="container_name=$TFSTATE_CONTAINER" \
+            -backend-config="key=${STATE_KEY:-$(basename "$WORKDIR")-$ENVIRONMENT.tfstate}" \
+            -backend-config="use_azuread_auth=true"
+
+      - run: terraform fmt -check -recursive
+      - run: terraform validate
+
+      - name: Export secret variables
+        env:
+          TF_VARS_JSON: ${{ secrets.TF_VARS_JSON }}
+        run: |
+          [ -z "$TF_VARS_JSON" ] && exit 0
+          jq -r 'to_entries[] | .value | tostring' <<<"$TF_VARS_JSON" | while IFS= read -r v; do echo "::add-mask::$v"; done
+          delimiter="TFVAR_$(openssl rand -hex 8)"
+          jq -r --arg d "$delimiter" 'to_entries[] | "TF_VAR_\(.key)<<\($d)\n\(.value | tostring)\n\($d)"' <<<"$TF_VARS_JSON" >> "$GITHUB_ENV"
+
+      - name: terraform plan
+        id: plan
+        env:
+          VAR_FILE: ${{ inputs.var_file }}
+        run: |
+          set +e
+          terraform plan -var-file="${VAR_FILE:-environments/$ENVIRONMENT.tfvars}" -out=tfplan -detailed-exitcode
+          code=$?
+          set -e
+          [ "$code" -eq 1 ] && exit 1
+          echo "has_changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### terraform plan: $ENVIRONMENT"
+            echo '```'
+            terraform show -no-color tfplan | grep -E '^ *[-+~] |^Plan:|^No changes' | tail -n 300
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.has_changes == 'true' && inputs.apply
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: |
+            ${{ inputs.working_directory }}/tfplan
+            ${{ inputs.working_directory }}/.terraform.lock.hcl
+          include-hidden-files: true
+          retention-days: ${{ inputs.plan_retention_days }}
+
+  deploy:
+    name: deploy (${{ inputs.environment }})
+    needs: plan
+    # Runs for infrastructure changes and for code releases; skipped for plan-only runs without code.
+    if: (inputs.apply && needs.plan.outputs.has_changes == 'true') || inputs.function_apps != ''
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    outputs:
+      outputs_json: ${{ steps.outputs.outputs.json }}
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ secrets.TFSTATE_STORAGE_ACCOUNT || vars.TFSTATE_STORAGE_ACCOUNT }}
+      TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+      STATE_KEY: ${{ inputs.state_key }}
+      WORKDIR: ${{ inputs.working_directory }}
+      ENVIRONMENT: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
+          terraform_wrapper: false
+
+      - uses: actions/download-artifact@v8
+        if: inputs.apply && needs.plan.outputs.has_changes == 'true'
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: ${{ inputs.working_directory }}
+
+      - name: terraform init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+            -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+            -backend-config="container_name=$TFSTATE_CONTAINER" \
+            -backend-config="key=${STATE_KEY:-$(basename "$WORKDIR")-$ENVIRONMENT.tfstate}" \
+            -backend-config="use_azuread_auth=true"
+
+      # Applies exactly what was reviewed. Terraform refuses a stale plan if the state changed since.
+      - name: terraform apply
+        if: inputs.apply && needs.plan.outputs.has_changes == 'true'
+        run: terraform apply tfplan
+
+      - name: terraform output
+        id: outputs
+        run: |
+          echo "json=$(terraform output -json | jq -c 'with_entries(select(.value.sensitive | not) | .value = .value.value)')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        if: inputs.function_apps != ''
+        with:
+          pattern: app-*
+          path: ${{ runner.temp }}/apps
+
+      - uses: azure/login@v3
+        if: inputs.function_apps != ''
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy function apps
+        if: inputs.function_apps != ''
+        env:
+          FUNCTION_APPS: ${{ inputs.function_apps }}
+          OUTPUTS_JSON: ${{ steps.outputs.outputs.json }}
+          APPS_DIR: ${{ runner.temp }}/apps
+        run: |
+          jq -r 'to_entries[] | "\(.key) \(.value)"' <<<"$FUNCTION_APPS" | while read -r output artifact; do
+            name=$(jq -er --arg o "$output" '.[$o]' <<<"$OUTPUTS_JSON")
+            group=$(az functionapp list --query "[?name=='$name'].resourceGroup | [0]" -o tsv)
+            (cd "$APPS_DIR/$artifact" && zip -qr "$APPS_DIR/$artifact.zip" .)
+            echo "Deploying $artifact to $name"
+            # Already built by dotnet publish: zip deploy without a remote Oryx build
+            az functionapp deployment source config-zip --resource-group "$group" --name "$name" \
+              --src "$APPS_DIR/$artifact.zip" --build-remote false --timeout 600
+          done

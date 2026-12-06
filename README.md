@@ -1,0 +1,136 @@
+# Azure integration platform
+
+Infrastructure as code for Azure integration platforms: API Management, Service Bus, Logic Apps, Function
+Apps, Key Vault and monitoring. Terraform modules in layers, secretless deployment pipelines for GitHub
+Actions and Azure DevOps, sample function apps, and the lessons from deploying and load testing all of it on
+a real subscription. Written for the SkyCloudNest blog.
+
+- New here? Start with the [setup guide](docs/setup/README.md) and the [example](terraform/examples/integration_platform).
+- What we learned the hard way, as rules: [docs/lessons](docs/lessons/README.md).
+- Releases: [CHANGELOG.md](CHANGELOG.md). License: [MIT](LICENSE).
+
+## Repository layout
+
+```text
+terraform/
+  modules/
+    basic/       simple modules: one Azure resource (plus its diagnostics/locks), no other modules inside
+    composite/   combined modules built from basic modules: a whole layer or stack in one call
+  examples/      complete root modules that combine composites, with plan tests
+bicep/           Bicep modules (coming soon), same basic/composite split
+pipelines/       deployment pipelines for Terraform: GitHub Actions and Azure DevOps (plan -> approval -> apply)
+scripts/         validate.sh and docs.sh
+```
+
+Start with a **composite** module when you want a working stack quickly; use **basic** modules when you
+need full control over a single resource.
+
+[![terraform](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg)](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml)
+
+## Requirements
+
+| Tool | Version |
+| ---- | ------- |
+| Terraform | >= 1.9 (tested with 1.17) |
+| hashicorp/azurerm | 5.x |
+| hashicorp/azuread | 3.x (API Management modules only) |
+| Azure/azapi | 2.x (`logic_app_trigger_http_request_data` only) |
+
+## Composite modules (`terraform/modules/composite`)
+
+Ready-made combinations of the basic modules below, organised in three layers:
+
+| Layer | Owns | Module |
+| ----- | ---- | ------ |
+| shared | Monitoring, Service Bus namespace and topics, shared Key Vault, workload identity | [integration_landing_zone](terraform/modules/composite/integration_landing_zone) |
+| workload | Resource group + App Service plan sized per environment | [workload_base](terraform/modules/composite/workload_base) |
+| application | One app: resource group, Function App, storage + tables, own Key Vault + secrets, App Insights, its own topic subscriptions and least-privilege roles | [function_app_stack](terraform/modules/composite/function_app_stack) |
+
+[naming](terraform/modules/basic/naming) gives all three layers consistent names.
+
+| Module | What you get |
+| ------ | ------------ |
+| [integration_landing_zone](terraform/modules/composite/integration_landing_zone) | Resource group, Log Analytics + Application Insights, RBAC Key Vault, Service Bus with queues/topics/subscriptions, shared workload identity with the right roles, diagnostics everywhere |
+| [workload_base](terraform/modules/composite/workload_base) | Workload resource group and App Service plan with production/non-production SKU, lock and scaling |
+| [function_app_stack](terraform/modules/composite/function_app_stack) | Linux Function App with storage, plan or shared plan, own Key Vault, App Insights, Service Bus subscriptions and sender/receiver roles per topic/subscription (no connection strings) |
+| [service_bus_messaging](terraform/modules/composite/service_bus_messaging) | Service Bus namespace with its complete topology from one map |
+| [monitoring](terraform/modules/composite/monitoring) | Log Analytics workspace + workspace-based Application Insights |
+
+A complete, tested example that combines them lives in [examples/integration_platform](terraform/examples/integration_platform).
+
+## Deployment pipelines (`pipelines/`)
+
+Plan, approve and apply a root module through `dev -> tst -> acc -> prd`, then deploy the function app
+code, with OIDC instead of secrets. There is a reusable GitHub workflow
+([terraform-deploy.yml](.github/workflows/terraform-deploy.yml)) and Azure DevOps stage templates
+([pipelines/azure-devops/templates](pipelines/azure-devops/templates)), each with an example for the
+integration platform. Setup and parameters: [pipelines/README.md](pipelines/README.md); connecting them to
+Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.md).
+
+## Basic modules (`terraform/modules/basic`)
+
+| Area | Modules |
+| ---- | ------- |
+| Foundation | [naming](terraform/modules/basic/naming), [resource_group](terraform/modules/basic/resource_group), [user_assigned_identity](terraform/modules/basic/user_assigned_identity), [iam](terraform/modules/basic/iam) |
+| Monitoring | [log_analytics_workspace](terraform/modules/basic/log_analytics_workspace), [application_insights](terraform/modules/basic/application_insights) |
+| Secrets | [key_vault](terraform/modules/basic/key_vault), [key_vault_secret](terraform/modules/basic/key_vault_secret) (read), [key_vault_secrets_put_once](terraform/modules/basic/key_vault_secrets_put_once) |
+| Messaging | [service_bus](terraform/modules/basic/service_bus), [service_bus_queue](terraform/modules/basic/service_bus_queue), [service_bus_topic](terraform/modules/basic/service_bus_topic), [service_bus_subscription](terraform/modules/basic/service_bus_subscription) |
+| Compute | [service_plan](terraform/modules/basic/service_plan), [function_app_linux](terraform/modules/basic/function_app_linux) |
+| Logic Apps | [logic_app](terraform/modules/basic/logic_app), [logic_app_trigger_http_request_data](terraform/modules/basic/logic_app_trigger_http_request_data), [api_connectors/service_bus_managed_identity](terraform/modules/basic/api_connectors/service_bus_managed_identity) |
+| API Management | [api_management](terraform/modules/basic/api_management), [api_management_api](terraform/modules/basic/api_management_api), [api_management_api_operation](terraform/modules/basic/api_management_api_operation), [api_management_named_values](terraform/modules/basic/api_management_named_values), [api_management_subscription](terraform/modules/basic/api_management_subscription) |
+| Storage | [storage_account_public](terraform/modules/basic/storage_account_public), [storage_container](terraform/modules/basic/storage_container), [storage_blob](terraform/modules/basic/storage_blob) |
+
+Every module has a README with a usage example and generated inputs/outputs.
+
+## Quick start
+
+```hcl
+terraform {
+  required_version = ">= 1.9"
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 5.16"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}
+  subscription_id = var.subscription_id
+
+  # azurerm 5.x does not register Resource Providers automatically any more.
+  resource_providers_to_register = ["Microsoft.KeyVault", "Microsoft.ServiceBus", "Microsoft.OperationalInsights", "Microsoft.Insights", "Microsoft.ManagedIdentity"]
+}
+
+module "landing_zone" {
+  source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/composite/integration_landing_zone?ref=main"
+
+  workload    = "integration"
+  environment = "dev"
+  location    = "westeurope"
+  name_suffix = "01"
+}
+```
+
+## Conventions
+
+* Modules contain no `provider` or `backend` blocks. Configure providers and state in your root module.
+* Every module declares its provider requirements in `versions.tf`.
+* Inputs that switch a resource on (`count`) take objects or explicit booleans (for example `diagnostics_enabled`),
+  so plans work when the dependency is created in the same apply.
+* Secure defaults: TLS 1.2+, HTTPS only, no public blob access, no FTP/basic publishing, RBAC where available.
+
+## Development
+
+```bash
+./scripts/validate.sh   # terraform fmt -check, init + validate every module, terraform test for the examples
+./scripts/docs.sh       # regenerate the inputs/outputs tables with terraform-docs
+pre-commit install      # optional: run fmt, validate and docs on every commit
+```
+
+Writing a new module with Claude? The repo skills in `.claude/skills/` (`azure-terraform-module`,
+`azure-bicep-module`) describe the conventions; [CLAUDE.md](CLAUDE.md) points to them.
+
+The [terraform workflow](.github/workflows/terraform.yml) runs the same checks on every pull request. The example
+tests use `mock_provider`, so they need no Azure credentials.

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Common/Common.csproj" />
+    <Project Path="Publisher/Publisher.csproj" />
+    <Project Path="Subscriber/Subscriber.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="Publisher.Tests/Publisher.Tests.csproj" />
+  </Folder>
+</Solution>

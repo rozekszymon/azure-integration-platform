@@ -1,0 +1,6 @@
+subscription_id = "00000000-0000-0000-0000-000000000000"
+workload        = "orders"
+environment     = "dev"
+location        = "westeurope"
+location_short  = "weu"
+name_suffix     = "01"

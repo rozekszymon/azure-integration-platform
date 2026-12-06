@@ -1,0 +1,158 @@
+# Terraform deployment stages, one Plan + Deploy pair per environment.
+#
+# Same idea as a Bicep "deployments/stages.yml" template: the caller passes a list of stages
+# (environment, service connection, dependsOn) and two switches, ProvisionInfra and DeployApplication.
+#
+#   Plan_<stage>    terraform init/validate/plan, plan file published as a pipeline artifact
+#   Deploy_<stage>  deployment job on an Azure DevOps Environment (approvals and checks live there):
+#                   applies exactly the reviewed plan, exports terraform outputs as TF_OUT_<name>
+#                   variables, then runs the caller's application step template.
+#
+# State: an azurerm backend in a storage account. Its location comes from the variable group
+# (TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER). Secret variables in the
+# group named TF_VAR_<name> are passed to terraform plan through the TfVarSecrets parameter.
+parameters:
+  - name: Stages
+    type: object
+    # - stage: dev                       # short name, used in stage names, tfvars and state key
+    #   environment: dev                 # Azure DevOps Environment that holds approvals/checks
+    #   serviceConnection: sc-azure-dev  # ARM service connection (workload identity federation)
+    #   dependsOn: Build                 # previous stage, e.g. Build or Deploy_dev
+  - name: WorkingDirectory
+    type: string
+  - name: StateKeyPrefix
+    type: string
+    default: ""
+  - name: VariableGroupName
+    type: string
+    default: ""
+  - name: TfVarSecrets
+    type: object
+    default: []
+  - name: ProvisionInfra
+    type: boolean
+    default: true
+  - name: DeployApplication
+    type: boolean
+    default: true
+  - name: DeployApplicationTemplate
+    type: string
+    default: ""
+  - name: TerraformVersion
+    type: string
+    default: "1.17.3"
+  - name: Pool
+    type: object
+    default:
+      vmImage: ubuntu-latest
+
+stages:
+  - ${{ each s in parameters.Stages }}:
+      - ${{ if eq(parameters.ProvisionInfra, true) }}:
+          - stage: Plan_${{ s.stage }}
+            displayName: Plan ${{ s.stage }}
+            dependsOn: ${{ s.dependsOn }}
+            # A skipped Build stage (DeployApplication off) must not stop infrastructure.
+            condition: and(not(failed()), not(canceled()))
+            pool: ${{ parameters.Pool }}
+            variables:
+              - ${{ if ne(parameters.VariableGroupName, '') }}:
+                  - group: ${{ parameters.VariableGroupName }}-${{ s.stage }}
+            jobs:
+              - job: Plan
+                steps:
+                  - checkout: self
+                  - template: terraform-install.yml
+                    parameters:
+                      terraformVersion: ${{ parameters.TerraformVersion }}
+                  - template: terraform-cli.yml
+                    parameters:
+                      name: plan
+                      displayName: terraform plan
+                      serviceConnection: ${{ s.serviceConnection }}
+                      workingDirectory: $(Build.SourcesDirectory)/${{ parameters.WorkingDirectory }}
+                      env:
+                        ${{ each secret in parameters.TfVarSecrets }}:
+                          TF_VAR_${{ secret }}: $(TF_VAR_${{ secret }})
+                      script: |
+                        terraform init \
+                          -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
+                          -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
+                          -backend-config="container_name=$(TFSTATE_CONTAINER)" \
+                          -backend-config="key=${{ parameters.StateKeyPrefix }}${{ s.stage }}.tfstate" \
+                          -backend-config="use_azuread_auth=true"
+                        terraform fmt -check -recursive
+                        terraform validate
+                        set +e
+                        terraform plan -var-file="environments/${{ s.stage }}.tfvars" -out=tfplan -detailed-exitcode
+                        code=$?
+                        set -e
+                        if [ "$code" -eq 1 ]; then exit 1; fi
+                        if [ "$code" -eq 2 ]; then changes=true; else changes=false; fi
+                        echo "##vso[task.setvariable variable=hasChanges;isOutput=true]$changes"
+                        terraform show -no-color tfplan > "$(Build.ArtifactStagingDirectory)/plan.txt"
+                        cp tfplan .terraform.lock.hcl "$(Build.ArtifactStagingDirectory)/"
+                  - publish: $(Build.ArtifactStagingDirectory)
+                    artifact: tfplan_${{ s.stage }}
+                    displayName: Publish plan
+                    condition: and(succeeded(), eq(variables['plan.hasChanges'], 'true'))
+
+      - stage: Deploy_${{ s.stage }}
+        displayName: Deploy ${{ s.stage }}
+        ${{ if eq(parameters.ProvisionInfra, true) }}:
+          dependsOn: Plan_${{ s.stage }}
+          ${{ if eq(parameters.DeployApplication, true) }}:
+            condition: succeeded()
+          ${{ else }}:
+            condition: and(succeeded(), eq(dependencies.Plan_${{ s.stage }}.outputs['Plan.plan.hasChanges'], 'true'))
+        ${{ else }}:
+          dependsOn: ${{ s.dependsOn }}
+          condition: and(not(failed()), not(canceled()))
+        pool: ${{ parameters.Pool }}
+        variables:
+          - ${{ if ne(parameters.VariableGroupName, '') }}:
+              - group: ${{ parameters.VariableGroupName }}-${{ s.stage }}
+        jobs:
+          - deployment: Deploy
+            environment: ${{ s.environment }}
+            variables:
+              ${{ if eq(parameters.ProvisionInfra, true) }}:
+                hasChanges: $[ stageDependencies.Plan_${{ s.stage }}.Plan.outputs['plan.hasChanges'] ]
+              ${{ else }}:
+                hasChanges: "false"
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - checkout: self
+                    - download: current
+                      artifact: tfplan_${{ s.stage }}
+                      condition: and(succeeded(), eq(variables.hasChanges, 'true'))
+                    - template: terraform-install.yml
+                      parameters:
+                        terraformVersion: ${{ parameters.TerraformVersion }}
+                    - template: terraform-cli.yml
+                      parameters:
+                        name: tf
+                        displayName: terraform apply and outputs
+                        serviceConnection: ${{ s.serviceConnection }}
+                        workingDirectory: $(Build.SourcesDirectory)/${{ parameters.WorkingDirectory }}
+                        script: |
+                          terraform init \
+                            -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
+                            -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
+                            -backend-config="container_name=$(TFSTATE_CONTAINER)" \
+                            -backend-config="key=${{ parameters.StateKeyPrefix }}${{ s.stage }}.tfstate" \
+                            -backend-config="use_azuread_auth=true"
+                          if [ "$(hasChanges)" = "true" ]; then
+                            # Applies exactly what was reviewed. Terraform refuses a stale plan.
+                            terraform apply "$(Pipeline.Workspace)/tfplan_${{ s.stage }}/tfplan"
+                          fi
+                          # Non-sensitive outputs become TF_OUT_<name> variables for the application steps.
+                          terraform output -json \
+                            | jq -r 'to_entries[] | select(.value.sensitive | not) | "##vso[task.setvariable variable=TF_OUT_\(.key)]\(.value.value | tostring)"'
+                    - ${{ if and(eq(parameters.DeployApplication, true), ne(parameters.DeployApplicationTemplate, '')) }}:
+                        - template: ${{ parameters.DeployApplicationTemplate }}
+                          parameters:
+                            environment: ${{ s.stage }}
+                            serviceConnection: ${{ s.serviceConnection }}

@@ -1,0 +1,134 @@
+# Example caller workflow. Copy it to .github/workflows/ in the repository that holds your root module
+# and your function code, then adjust paths, environments and project names.
+#
+# Flow (same shape as the Azure DevOps version):
+#   pull request -> plan dev only (no apply)
+#   push to main -> build -> dev -> tst -> acc -> prd
+# Each environment: terraform plan -> approval (GitHub Environment reviewers) -> apply -> deploy code,
+# all through the reusable workflow in rozekszymon/azure-integration-platform. Pin it to a tag or commit SHA
+# instead of @main once you depend on it.
+name: deploy-integration-platform
+
+on:
+  pull_request:
+    paths:
+      - "terraform/examples/integration_platform/**"
+      - "src/**"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/examples/integration_platform/**"
+      - "src/**"
+      - "!**/*.md"
+  workflow_dispatch:
+    inputs:
+      provision_infra:
+        description: Run terraform plan and apply
+        type: boolean
+        default: true
+      deploy_application:
+        description: Build and deploy the function apps
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  # One deployment of this stack at a time; never cancel an apply halfway.
+  group: deploy-integration-platform-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: "10.x"
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.deploy_application
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [Publisher, Subscriber]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet build "src/${{ matrix.app }}/${{ matrix.app }}.csproj" --configuration Release
+      - run: dotnet publish "src/${{ matrix.app }}/${{ matrix.app }}.csproj" --configuration Release --output "out/${{ matrix.app }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.app }}
+          path: out/${{ matrix.app }}
+          retention-days: 7
+
+  # Pull requests: plan dev so reviewers see the infrastructure diff. Nothing is applied.
+  plan-pr:
+    if: github.event_name == 'pull_request'
+    uses: rozekszymon/azure-integration-platform/.github/workflows/terraform-deploy.yml@main
+    with:
+      environment: dev
+      working_directory: terraform/examples/integration_platform
+      apply: false
+    secrets: inherit
+
+  dev:
+    needs: [build]
+    # Runs after the previous stage succeeded, or was skipped because deploy_application is off.
+    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
+    uses: rozekszymon/azure-integration-platform/.github/workflows/terraform-deploy.yml@main
+    with:
+      environment: dev
+      working_directory: terraform/examples/integration_platform
+      apply: ${{ github.event_name != 'workflow_dispatch' || inputs.provision_infra }}
+      function_apps: >-
+        ${{ (github.event_name != 'workflow_dispatch' || inputs.deploy_application)
+          && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'
+          || '' }}
+    secrets: inherit
+
+  tst:
+    needs: [dev]
+    # Runs after the previous stage succeeded, or was skipped because deploy_application is off.
+    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
+    uses: rozekszymon/azure-integration-platform/.github/workflows/terraform-deploy.yml@main
+    with:
+      environment: tst
+      working_directory: terraform/examples/integration_platform
+      apply: ${{ github.event_name != 'workflow_dispatch' || inputs.provision_infra }}
+      function_apps: >-
+        ${{ (github.event_name != 'workflow_dispatch' || inputs.deploy_application)
+          && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'
+          || '' }}
+    secrets: inherit
+
+  acc:
+    needs: [tst]
+    # Runs after the previous stage succeeded, or was skipped because deploy_application is off.
+    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
+    uses: rozekszymon/azure-integration-platform/.github/workflows/terraform-deploy.yml@main
+    with:
+      environment: acc
+      working_directory: terraform/examples/integration_platform
+      apply: ${{ github.event_name != 'workflow_dispatch' || inputs.provision_infra }}
+      function_apps: >-
+        ${{ (github.event_name != 'workflow_dispatch' || inputs.deploy_application)
+          && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'
+          || '' }}
+    secrets: inherit
+
+  prd:
+    needs: [acc]
+    # Runs after the previous stage succeeded, or was skipped because deploy_application is off.
+    if: ${{ !failure() && !cancelled() && github.event_name != 'pull_request' }}
+    uses: rozekszymon/azure-integration-platform/.github/workflows/terraform-deploy.yml@main
+    with:
+      environment: prd
+      working_directory: terraform/examples/integration_platform
+      apply: ${{ github.event_name != 'workflow_dispatch' || inputs.provision_infra }}
+      function_apps: >-
+        ${{ (github.event_name != 'workflow_dispatch' || inputs.deploy_application)
+          && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'
+          || '' }}
+    secrets: inherit
