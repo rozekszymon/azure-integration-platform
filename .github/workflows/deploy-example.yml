@@ -1,0 +1,63 @@
+# Live test of the pipelines in this repository: deploys terraform/examples/integration_platform and the
+# sample function apps to one environment. Manual only, so pushes to this public repo never deploy.
+# Setup: pipelines/README.md (environments <env>-plan and <env>, OIDC variables, state storage).
+name: deploy-example
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [dev, tst, acc, prd]
+        default: dev
+      provision_infra:
+        description: Run terraform plan and apply
+        type: boolean
+        default: true
+      deploy_application:
+        description: Build and deploy the function apps
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-example-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: inputs.deploy_application
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [Publisher, Subscriber]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.x"
+      - run: dotnet publish "src/${{ matrix.app }}/${{ matrix.app }}.csproj" --configuration Release --output "out/${{ matrix.app }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.app }}
+          path: out/${{ matrix.app }}
+          include-hidden-files: true
+          retention-days: 3
+
+  deploy:
+    needs: [build]
+    if: ${{ !failure() && !cancelled() }}
+    uses: ./.github/workflows/terraform-deploy.yml
+    with:
+      environment: ${{ inputs.environment }}
+      working_directory: terraform/examples/integration_platform
+      apply: ${{ inputs.provision_infra }}
+      function_apps: >-
+        ${{ inputs.deploy_application
+          && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'
+          || '' }}
+    secrets: inherit

@@ -1,0 +1,37 @@
+output "shared_resource_group_name" {
+  value = module.landing_zone.resource_group_name
+}
+
+output "service_bus_fully_qualified_namespace" {
+  value = module.landing_zone.service_bus_fully_qualified_namespace
+}
+
+output "workload_service_plan_sku" {
+  value = module.workload.sku_name
+}
+
+output "publisher_hostname" {
+  value = module.publisher.default_hostname
+}
+
+output "subscriber_hostname" {
+  value = module.subscriber.default_hostname
+}
+
+output "publisher_function_app_name" {
+  description = "Used by the pipelines to deploy the publisher code."
+  value       = module.publisher.function_app_name
+}
+
+output "publisher_resource_group_name" {
+  value = module.publisher.resource_group_name
+}
+
+output "subscriber_function_app_name" {
+  description = "Used by the pipelines to deploy the subscriber code."
+  value       = module.subscriber.function_app_name
+}
+
+output "subscriber_resource_group_name" {
+  value = module.subscriber.resource_group_name
+}

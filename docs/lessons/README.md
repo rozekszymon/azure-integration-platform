@@ -1,0 +1,39 @@
+# Lessons from live deployments
+
+Rules we follow because a real deployment or load test proved them. Each rule says what to do, why, and
+where the repository applies it.
+
+## Identity and pipelines
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Register the GitHub OIDC subject in the immutable format `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<env>` for repositories created, renamed or transferred after 15 July 2026. | Entra ID compares the subject exactly; the old `repo:<owner>/<repo>` form fails with `AADSTS700213`, and the error prints the subject to register. | [setup guide](../setup/README.md), [pipelines](../../pipelines/README.md) |
+| Keep tenant, subscription and client IDs in GitHub **secrets**, not variables. | Variables are printed in plain text in public run logs, including `terraform apply` output; secrets are masked. The workflow reads `secrets.X \|\| vars.X`. | `.github/workflows/terraform-deploy.yml` |
+| Plan in an environment without reviewers, apply the saved plan in one with required reviewers. | The approval covers exactly the plan that was reviewed; nothing is re-planned after approval. | `terraform-deploy.yml`, Azure DevOps stage templates |
+| Give the deployment identity *Role Based Access Control Administrator* with a condition that lists only the data-plane roles the modules assign. | The modules create least-privilege role assignments; full Owner or User Access Administrator is not needed. | [setup guide](../setup/README.md) |
+
+## Function apps
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Deploy pre-built .NET isolated apps with `az functionapp deployment source config-zip --build-remote false`, and set `SCM_DO_BUILD_DURING_DEPLOYMENT=false` and `ENABLE_ORYX_BUILD=false`. | OneDeploy (`az functionapp deploy`) still ran an Oryx build on the `dotnet publish` output and returned HTTP 400. | `terraform-deploy.yml`, `function_app_stack` |
+| Warm up a Basic or Consumption app after a deploy before measuring anything. | With `alwaysOn` off, the first call after a restart took more than 60 s, which looks like a timeout in tools such as `az functionapp function keys list`. | `tools/loadtest/servicebus-load.sh` |
+| Use `ManagedIdentityCredential` in Azure and `DefaultAzureCredential` only in development. | One deterministic credential, no chain of attempts at cold start. | `src/Common/HostingExtensions.cs` |
+| Send isolated worker logs to Application Insights explicitly and turn off adaptive sampling when you query per-message data. | Without `ConfigureFunctionsApplicationInsights()` only host telemetry arrives; with sampling on, a 10,000-message run kept 760 of 1,420 trace rows. | `src/Common/HostingExtensions.cs` |
+
+## Service Bus
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Assign *Azure Service Bus Data Sender* on the topic's resource ID, and test that the role exists. | A role scoped to a topic name instead of its ID never existed in Azure; mocked plan tests passed, the live publisher got HTTP 500. | `function_app_stack`, `tests/plan.tftest.hcl` |
+| Catch `ServiceBusException` after the SDK's retries and return 503 with how many messages were accepted. | Throttling (`ServiceBusy`) otherwise surfaces as an unhandled 500, and the caller cannot tell how much was sent. | `src/Publisher/PublishOrders.cs` |
+| Make MessageId unique per sender call, not per run. | Parallel senders sharing a run id produced duplicate MessageIds; with duplicate detection on, those messages would be dropped without an error. | `src/Publisher/PublishOrders.cs` |
+| Settle messages explicitly: dead-letter a body that can never be processed, throw on transient failures. | Retrying a malformed message until max delivery count only delays the dead-letter queue. | `src/Subscriber/ProcessOrder.cs` |
+| Size the consumer, not the namespace, for throughput. | 10,000 orders were accepted in 30 s; one Basic-plan subscriber drained them at about 26 messages per second (p95 end-to-end latency 333 s, all of it queue wait). | [load test](../../tools/loadtest/servicebus-load.sh) |
+
+## Terraform
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Keep every `count` and `for_each` known at plan: bool flags, object inputs, static map keys, no `depends_on` on modules. | azurerm fails with *Invalid count argument* when a key or count depends on an ID created in the same apply. | `.claude/skills/azure-terraform-module/SKILL.md` |
+| Run a full mocked `terraform plan` of the example in CI. | It proves the layers wire together without an Azure login. It does not prove role scopes or app behaviour: that takes a live smoke test. | `terraform/examples/integration_platform/tests` |

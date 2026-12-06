@@ -1,0 +1,140 @@
+# Function App stack (composite)
+
+Application layer: one Linux Function App with everything it owns and everything it may use. Owns: storage account (+ tables), optional own resource group, optional App Service plan (or reuse the workload plan), optional dedicated RBAC Key Vault with secrets, optional dedicated Application Insights, system-assigned identity. Uses, with least-privilege roles: a Key Vault (Secrets User), Service Bus topics it publishes to (Data Sender per topic) and its own topic subscriptions with filters (Data Receiver per subscription). Sets `KeyVaultUri`, `ServiceBusConnection__fullyQualifiedNamespace` and `TableStorage__ServiceUri`, so the app needs no connection strings, and `SCM_DO_BUILD_DURING_DEPLOYMENT=false` plus `ENABLE_ORYX_BUILD=false`, because pipelines deploy already built packages.
+
+Optional integrations are objects rather than plain IDs, so whether they are set is known at plan time even when the IDs are created in the same apply. Use `topic_id` / `sender_topic_ids` for topics created in the same apply.
+
+## Usage
+
+```hcl
+module "function_app_stack" {
+  source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/composite/function_app_stack?ref=main"
+
+  location                 = "westeurope"
+  create_resource_group    = true
+  resource_group_name      = module.naming.application.resource_group
+  function_app_name        = module.naming.application.function_app
+  storage_account_name     = module.naming.application.storage_account
+  existing_service_plan_id = module.workload.service_plan_id
+  storage_tables           = ["processedorders"]
+  extra_storage_roles      = ["Storage Table Data Contributor"]
+
+  application_insights_name  = module.naming.application.application_insights
+  log_analytics_workspace_id = module.landing_zone.log_analytics_workspace_id
+  diagnostics_enabled        = true
+
+  dedicated_key_vault = {
+    name            = module.naming.application.key_vault
+    secret_officers = ["<dev-team-group-object-id>"]
+  }
+
+  key_vault_secrets = {
+    "ExternalApi--ClientSecret" = var.external_api_client_secret
+  }
+
+  service_bus = {
+    namespace_id              = module.landing_zone.service_bus_namespace_id
+    fully_qualified_namespace = module.landing_zone.service_bus_fully_qualified_namespace
+    sender_topics             = ["invoices"]
+    subscriptions = {
+      "orders-subscriber" = {
+        topic_name       = "orders"
+        sql_filter_query = "source = 'webshop'"
+      }
+    }
+  }
+}
+```
+
+> Pin `ref` to a tag or commit for real deployments. Inside this repository you can also use a relative path.
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.9 |
+| azurerm | >= 5.0, < 6.0 |
+
+## Providers
+
+| Name | Version |
+| ---- | ------- |
+| azurerm | >= 5.0, < 6.0 |
+
+## Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| application\_insights | ../../basic/application_insights | n/a |
+| function\_app | ../../basic/function_app_linux | n/a |
+| key\_vault | ../../basic/key_vault | n/a |
+| resource\_group | ../../basic/resource_group | n/a |
+| service\_bus\_subscription | ../../basic/service_bus_subscription | n/a |
+| service\_plan | ../../basic/service_plan | n/a |
+| storage\_account | ../../basic/storage_account_public | n/a |
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [azurerm_key_vault_secret.secret](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault_secret) | resource |
+| [azurerm_role_assignment.key_vault_secrets_user](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [azurerm_role_assignment.service_bus_namespace](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [azurerm_role_assignment.service_bus_receiver](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [azurerm_role_assignment.service_bus_sender](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [azurerm_role_assignment.storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [azurerm_storage_table.table](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/storage_table) | resource |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| function\_app\_name | Name of the Function App (globally unique). | `string` | n/a | yes |
+| location | Azure region. | `string` | n/a | yes |
+| resource\_group\_name | Resource group of the application. Created when create\_resource\_group is true. | `string` | n/a | yes |
+| storage\_account\_name | Name of the backend storage account (3-24 lowercase letters and digits, globally unique). | `string` | n/a | yes |
+| always\_on | Keep the app loaded. Not supported on the Consumption plan. | `bool` | `false` | no |
+| app\_settings | Extra app settings. They override the settings this module adds. | `map(string)` | `{}` | no |
+| application\_insights\_connection\_string | Application Insights connection string (e.g. from the monitoring composite). | `string` | `null` | no |
+| application\_insights\_name | Create a dedicated Application Insights with this name on log\_analytics\_workspace\_id. Null uses application\_insights\_connection\_string instead. | `string` | `null` | no |
+| application\_stack | Runtime stack of the Function App. | <pre>object({<br/>    dotnet_version              = optional(string)<br/>    use_dotnet_isolated_runtime = optional(bool)<br/>    python_version              = optional(string)<br/>    node_version                = optional(string)<br/>    java_version                = optional(string)<br/>    powershell_core_version     = optional(string)<br/>  })</pre> | <pre>{<br/>  "dotnet_version": "10.0",<br/>  "use_dotnet_isolated_runtime": true<br/>}</pre> | no |
+| create\_resource\_group | Create resource\_group\_name (one resource group per application). | `bool` | `false` | no |
+| dedicated\_key\_vault | Create a Key Vault (RBAC) for this app only. The app gets Secrets User, the deployer and secret\_officers get Secrets Officer. | <pre>object({<br/>    name                       = string<br/>    purge_protection_enabled   = optional(bool, false)<br/>    soft_delete_retention_days = optional(number, 7)<br/>    secret_officers            = optional(list(string), []) // e.g. the dev team group, gets "Key Vault Secrets Officer"<br/>  })</pre> | `null` | no |
+| diagnostics\_enabled | Set to true when log\_analytics\_workspace\_id comes from a resource created in the same apply. Null means: enabled when the ID is set. | `bool` | `null` | no |
+| existing\_service\_plan\_id | ID of an existing plan (e.g. workload\_base output). Used when service\_plan\_name is null. | `string` | `null` | no |
+| extra\_storage\_roles | Extra roles for the app on its storage account, e.g. ["Storage Table Data Contributor"]. | `list(string)` | `[]` | no |
+| integration\_subnet\_id | Subnet for regional VNet integration. Also routes all outbound traffic through the VNet. | `string` | `null` | no |
+| ip\_restrictions | Inbound access restrictions. | <pre>list(object({<br/>    ip_address                = optional(string),<br/>    service_tag               = optional(string),<br/>    virtual_network_subnet_id = optional(string),<br/>    name                      = optional(string),<br/>    priority                  = optional(number),<br/>    action                    = optional(string),<br/>    headers = optional(list(object({<br/>      x_azure_fdid      = optional(list(string)),<br/>      x_fd_health_probe = optional(list(string)),<br/>      x_forwarded_for   = optional(list(string)),<br/>      x_forwarded_host  = optional(list(string))<br/>    })))<br/>  }))</pre> | `[]` | no |
+| key\_vault | Existing RBAC Key Vault the app reads. Grants "Key Vault Secrets User" and sets KeyVaultUri. Use this or dedicated\_key\_vault. | <pre>object({<br/>    id  = string<br/>    uri = string<br/>  })</pre> | `null` | no |
+| key\_vault\_secrets | Secrets to write into the app's Key Vault. Use .NET style names (Section--Key) to read them with the Key Vault configuration provider. | `map(string)` | `{}` | no |
+| log\_analytics\_workspace\_id | Send Function App diagnostics to this workspace. Null disables diagnostics. | `string` | `null` | no |
+| service\_bus | Shared Service Bus the app uses with its managed identity. Creates the app's own topic subscriptions and least-privilege role assignments, and sets ServiceBusConnection\_\_fullyQualifiedNamespace. Null skips it. | <pre>object({<br/>    namespace_id              = string<br/>    fully_qualified_namespace = string                     // <name>.servicebus.windows.net<br/>    sender_topics             = optional(list(string), []) // names of topics the app publishes to: Data Sender on each topic<br/>    sender_topic_ids          = optional(map(string), {})  // same, as name => topic ID, for topics created in the same apply<br/>    namespace_roles           = optional(list(string), []) // only if the app really needs namespace-wide rights<br/>    subscriptions = optional(map(object({<br/>      topic_name                                = optional(string) // topic that already exists in the namespace<br/>      topic_id                                  = optional(string) // or the topic ID, for a topic created in the same apply<br/>      sql_filter_query                          = optional(string)<br/>      requires_session                          = optional(bool, false)<br/>      max_delivery_count                        = optional(number, 10)<br/>      lock_duration                             = optional(string, "PT1M")<br/>      dead_lettering_on_message_expiration      = optional(bool, true)<br/>      dead_lettering_on_filter_evaluation_error = optional(bool, true)<br/>      batched_operations_enabled                = optional(bool, true)<br/>    })), {}) // subscriptions the app owns on existing topics: Data Receiver on each subscription<br/>  })</pre> | `null` | no |
+| service\_plan\_name | Create a service plan with this name. Leave null and set existing\_service\_plan\_id to reuse a plan. | `string` | `null` | no |
+| service\_plan\_sku | Plan SKU, e.g. Y1 (Consumption), EP1 (Elastic Premium), B1/P0v3 (Dedicated). Note: Microsoft is retiring Linux Consumption (Y1) in favour of Flex Consumption. | `string` | `"Y1"` | no |
+| storage\_replication\_type | Replication of the backend storage account. | `string` | `"LRS"` | no |
+| storage\_shared\_access\_key\_enabled | Keep Shared Key access on the storage account when storage\_uses\_managed\_identity is true. Some features (e.g. Consumption plan file share) still need it. | `bool` | `true` | no |
+| storage\_tables | Tables to create in the app's storage account. Adds the TableStorage\_\_ServiceUri app setting. | `list(string)` | `[]` | no |
+| storage\_uses\_managed\_identity | Connect to the backend storage with the managed identity instead of an access key. Adds the needed blob, queue and table data roles. | `bool` | `false` | no |
+| tags | Tags for all resources. | `map(string)` | `{}` | no |
+| user\_assigned\_identity\_ids | Extra user-assigned identities to attach (the system-assigned identity is always enabled). | `list(string)` | `[]` | no |
+| vnet\_integration\_enabled | Set to true when integration\_subnet\_id comes from a subnet created in the same apply. Null means: enabled when the ID is set. | `bool` | `null` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| application\_insights\_connection\_string | n/a |
+| default\_hostname | n/a |
+| function\_app\_id | n/a |
+| function\_app\_name | n/a |
+| key\_vault\_id | ID of the Key Vault the app uses (dedicated or existing), or null. |
+| key\_vault\_uri | n/a |
+| principal\_id | Principal ID of the Function App's system-assigned identity. |
+| resource\_group\_name | n/a |
+| service\_bus\_sender\_role\_assignment\_ids | Azure Service Bus Data Sender role assignment IDs, by topic name. |
+| service\_bus\_subscription\_ids | n/a |
+| service\_plan\_id | n/a |
+| storage\_account\_id | n/a |
+| storage\_account\_name | n/a |
+<!-- END_TF_DOCS -->

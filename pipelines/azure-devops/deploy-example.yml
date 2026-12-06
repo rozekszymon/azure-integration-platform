@@ -1,0 +1,62 @@
+# Live test of the Azure DevOps templates inside a copy of this repository (Azure Repos):
+# deploys terraform/examples/integration_platform and the sample function apps to one environment.
+# Manual only. Needs, per environment <env>: ARM service connection sc-azure-iac-<env> (workload identity
+# federation), Environment integration-platform-<env> with an approval check, and variable group
+# integration-platform-<env> (TFSTATE_* + secret TF_VAR_external_api_client_secret). See pipelines/README.md.
+trigger: none
+pr: none
+
+parameters:
+  - name: Environment
+    type: string
+    default: dev
+    values: [dev, tst, acc, prd]
+  - name: ProvisionInfra
+    type: boolean
+    default: true
+  - name: DeployApplication
+    type: boolean
+    default: true
+
+stages:
+  - stage: Build
+    pool:
+      vmImage: ubuntu-latest
+    jobs:
+      - job: Build
+        condition: ${{ parameters.DeployApplication }}
+        strategy:
+          matrix:
+            Publisher:
+              app: Publisher
+            Subscriber:
+              app: Subscriber
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              version: 10.x
+          - script: dotnet publish "src/$(app)/$(app).csproj" --configuration Release --output "$(Build.ArtifactStagingDirectory)/$(app)"
+            displayName: dotnet publish
+          - task: ArchiveFiles@2
+            inputs:
+              rootFolderOrFile: $(Build.ArtifactStagingDirectory)/$(app)
+              includeRootFolder: false
+              archiveFile: $(Build.ArtifactStagingDirectory)/$(app).zip
+          - publish: $(Build.ArtifactStagingDirectory)/$(app).zip
+            artifact: app-$(app)
+
+  - template: templates/stages.yml
+    parameters:
+      ProvisionInfra: ${{ parameters.ProvisionInfra }}
+      DeployApplication: ${{ parameters.DeployApplication }}
+      WorkingDirectory: terraform/examples/integration_platform
+      StateKeyPrefix: integration_platform- # same state blob as the GitHub workflow, so both pipelines manage one deployment
+      VariableGroupName: integration-platform
+      TfVarSecrets:
+        - external_api_client_secret
+      DeployApplicationTemplate: /pipelines/azure-devops/examples/integration-platform/application.yml
+      Stages:
+        - stage: ${{ parameters.Environment }}
+          environment: integration-platform-${{ parameters.Environment }}
+          serviceConnection: sc-azure-iac-${{ parameters.Environment }}
+          dependsOn: Build

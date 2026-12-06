@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this repository. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 (2026-12-06)
+
+First public release.
+
+- Terraform modules for Azure integration platforms: 26 basic modules (one resource each) and 5 composites
+  in three layers (shared `integration_landing_zone`, workload `workload_base`, application
+  `function_app_stack`), plus `service_bus_messaging` and `monitoring`. azurerm 5.x, Terraform 1.9 or later.
+- `terraform/examples/integration_platform` with a mocked plan test.
+- GitHub Actions: reusable `terraform-deploy.yml` (OIDC, plan, approval, apply of the saved plan, function app
+  deploy) and `deploy-example.yml`. Deployed and load tested on a real Azure subscription.
+- Azure DevOps stage templates and an example pipeline (workload identity federation). Validated, not yet run
+  end to end on Azure DevOps.
+- Sample .NET 10 isolated function apps (publisher and subscriber) with build-enforced analyzers and xUnit tests,
+  and a Service Bus load test script.
+- Setup guide with screenshots, draw.io diagrams, lessons from the live tests, and Claude Code skills for
+  writing Terraform and Bicep modules.
+- Bicep: folder layout and skill only; modules to follow.

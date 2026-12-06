@@ -1,0 +1,29 @@
+# Application step template: runs inside Deploy_<stage> after terraform apply.
+# Function app names come from terraform outputs (TF_OUT_<output name>), so nothing is hard-coded.
+parameters:
+  - name: environment
+    type: string
+  - name: serviceConnection
+    type: string
+
+steps:
+  - download: current
+    patterns: "app-*/*.zip"
+
+  - task: AzureFunctionApp@2
+    displayName: Deploy publisher (${{ parameters.environment }})
+    inputs:
+      connectedServiceNameARM: ${{ parameters.serviceConnection }}
+      appType: functionAppLinux
+      appName: $(TF_OUT_publisher_function_app_name)
+      resourceGroupName: $(TF_OUT_publisher_resource_group_name)
+      package: $(Pipeline.Workspace)/app-Publisher/Publisher.zip
+
+  - task: AzureFunctionApp@2
+    displayName: Deploy subscriber (${{ parameters.environment }})
+    inputs:
+      connectedServiceNameARM: ${{ parameters.serviceConnection }}
+      appType: functionAppLinux
+      appName: $(TF_OUT_subscriber_function_app_name)
+      resourceGroupName: $(TF_OUT_subscriber_resource_group_name)
+      package: $(Pipeline.Workspace)/app-Subscriber/Subscriber.zip
