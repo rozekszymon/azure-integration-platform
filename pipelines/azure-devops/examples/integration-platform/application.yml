@@ -7,8 +7,12 @@ parameters:
     type: string
 
 steps:
+  # One download per artifact: patterns are matched inside each artifact (the zip sits at its root), so a
+  # pattern like "app-*/*.zip" over all artifacts matches nothing.
   - download: current
-    patterns: "app-*/*.zip"
+    artifact: app-Publisher
+  - download: current
+    artifact: app-Subscriber
 
   - task: AzureFunctionApp@2
     displayName: Deploy publisher (${{ parameters.environment }})

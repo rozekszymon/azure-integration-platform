@@ -6,7 +6,10 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 - Load test script: the backlog query returns active and dead-letter counts on one line, so the dead-letter
   column is filled again.
-- Lessons: the cost of explicit settlement on a single consumer instance, and what a load script must verify.
+- Azure DevOps example: download the app artifacts by name. The first end-to-end run planned and applied
+  (0 added, 1 changed) but found no app package to deploy; the stage now downloads `app-Publisher` and
+  `app-Subscriber` explicitly.
+- Lessons: Azure DevOps artifact downloads, secret values per environment, agent queue time; the cost of explicit settlement on a single consumer instance, and what a load script must verify.
 
 ## 0.1.0 (2026-12-06)
 

@@ -11,6 +11,9 @@ where the repository applies it.
 | Keep tenant, subscription and client IDs in GitHub **secrets**, not variables. | Variables are printed in plain text in public run logs, including `terraform apply` output; secrets are masked. The workflow reads `secrets.X \|\| vars.X`. | `.github/workflows/terraform-deploy.yml` |
 | Plan in an environment without reviewers, apply the saved plan in one with required reviewers. | The approval covers exactly the plan that was reviewed; nothing is re-planned after approval. | `terraform-deploy.yml`, Azure DevOps stage templates |
 | Give the deployment identity *Role Based Access Control Administrator* with a condition that lists only the data-plane roles the modules assign. | The modules create least-privilege role assignments; full Owner or User Access Administrator is not needed. | [setup guide](../setup/README.md) |
+| In Azure DevOps, download each pipeline artifact by name (`- download: current` with `artifact: app-Publisher`). | `patterns` are matched inside each artifact, so `app-*/*.zip` over all artifacts downloaded nothing and the app deploy found no package. | `pipelines/azure-devops/examples/integration-platform/application.yml` |
+| Keep secret values for one environment in one place (GitHub secret or Azure DevOps variable group), or expect a plan diff when you switch pipelines. | The first Azure DevOps plan after GitHub deploys showed 1 change: the Key Vault secret value from the variable group differed from the GitHub one. | [pipelines](../../pipelines/README.md) |
+| On a free Azure DevOps organization, plan for agent queue time. | One hosted parallel job is shared by every project in the organization; the plan stage waited over an hour for an agent. | [pipelines](../../pipelines/README.md) |
 
 ## Function apps
 
