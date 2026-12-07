@@ -4,6 +4,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+## 0.2.0 (2026-12-07)
+
 - README: diagram, a 3-command quickstart that runs `terraform test` without Azure credentials, and an animation of
   the real test output from CI. `CONTRIBUTING.md` and issue forms for bugs and module requests.
 - Skills moved to `skills/<name>/SKILL.md`, the layout skills.sh indexes. `.claude/skills/` links to the same
