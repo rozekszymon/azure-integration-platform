@@ -11,6 +11,9 @@ where the repository applies it.
 | Keep tenant, subscription and client IDs in GitHub **secrets**, not variables. | Variables are printed in plain text in public run logs, including `terraform apply` output; secrets are masked. The workflow reads `secrets.X \|\| vars.X`. | `.github/workflows/terraform-deploy.yml` |
 | Plan in an environment without reviewers, apply the saved plan in one with required reviewers. | The approval covers exactly the plan that was reviewed; nothing is re-planned after approval. | `terraform-deploy.yml`, Azure DevOps stage templates |
 | Give the deployment identity *Role Based Access Control Administrator* with a condition that lists only the data-plane roles the modules assign. | The modules create least-privilege role assignments; full Owner or User Access Administrator is not needed. | [setup guide](../setup/README.md) |
+| In Azure DevOps, download each pipeline artifact by name (`- download: current` with `artifact: app-Publisher`). | `patterns` are matched inside each artifact, so `app-*/*.zip` over all artifacts downloaded nothing and the app deploy found no package. | `pipelines/azure-devops/examples/integration-platform/application.yml` |
+| Keep secret values for one environment in one place (GitHub secret or Azure DevOps variable group), or expect a plan diff when you switch pipelines. | The first Azure DevOps plan after GitHub deploys showed 1 change: the Key Vault secret value from the variable group differed from the GitHub one. | [pipelines](../../pipelines/README.md) |
+| On a free Azure DevOps organization, plan for agent queue time. | One hosted parallel job is shared by every project in the organization; the plan stage waited over an hour for an agent. | [pipelines](../../pipelines/README.md) |
 
 ## Function apps
 
@@ -30,6 +33,8 @@ where the repository applies it.
 | Make MessageId unique per sender call, not per run. | Parallel senders sharing a run id produced duplicate MessageIds; with duplicate detection on, those messages would be dropped without an error. | `src/Publisher/PublishOrders.cs` |
 | Settle messages explicitly: dead-letter a body that can never be processed, throw on transient failures. | Retrying a malformed message until max delivery count only delays the dead-letter queue. | `src/Subscriber/ProcessOrder.cs` |
 | Size the consumer, not the namespace, for throughput. | 10,000 orders were accepted in 30 s; one Basic-plan subscriber drained them at about 26 messages per second (p95 end-to-end latency 333 s, all of it queue wait). | [load test](../../tools/loadtest/servicebus-load.sh) |
+| Pay for explicit settlement with consumer concurrency, not by going back to auto-complete. | `CompleteMessageAsync` adds one round trip per message: with one Basic instance the drain of 10,000 orders went from 26 to 22 messages per second (p95 333 s to 398 s). | `src/Subscriber/ProcessOrder.cs`, `host.json` |
+| Make a load script verify every call: HTTP status, the `sent` count, unique MessageIds and the dead-letter count. | The first 10,000-order run reported success while 3 of 10 calls had failed and 3,000 orders were never sent. | `tools/loadtest/servicebus-load.sh` |
 
 ## Terraform
 
@@ -37,3 +42,4 @@ where the repository applies it.
 | --- | --- | --- |
 | Keep every `count` and `for_each` known at plan: bool flags, object inputs, static map keys, no `depends_on` on modules. | azurerm fails with *Invalid count argument* when a key or count depends on an ID created in the same apply. | `.claude/skills/azure-terraform-module/SKILL.md` |
 | Run a full mocked `terraform plan` of the example in CI. | It proves the layers wire together without an Azure login. It does not prove role scopes or app behaviour: that takes a live smoke test. | `terraform/examples/integration_platform/tests` |
+| Destroy from the pipeline identity, or give the person running `terraform destroy` a Key Vault data-plane role first. | With RBAC Key Vaults only the pipeline identity can read secrets; a destroy run by a subscription Owner failed in refresh with 403 on the secret. | [setup guide](../setup/README.md) |
