@@ -4,6 +4,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- README: diagram, a 3-command quickstart that runs `terraform test` without Azure credentials, and an animation of
+  the real test output from CI. `CONTRIBUTING.md` and issue forms for bugs and module requests.
 - Skills moved to `skills/<name>/SKILL.md`, the layout skills.sh indexes. `.claude/skills/` links to the same
   folders, so Claude Code still loads them in this repository.
 - Load test script: the backlog query returns active and dead-letter counts on one line, so the dead-letter

@@ -1,13 +1,49 @@
 # Azure integration platform
 
-Infrastructure as code for Azure integration platforms: API Management, Service Bus, Logic Apps, Function
-Apps, Key Vault and monitoring. Terraform modules in layers, secretless deployment pipelines for GitHub
-Actions and Azure DevOps, sample function apps, and the lessons from deploying and load testing all of it on
-a real subscription. The story behind it is a five-part series on [dev.to](https://dev.to/szymon_roek_04933f670404/azure-terraform-modules-in-layers-tested-before-they-touch-azure-31gi).
+[![terraform](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg)](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![azurerm 5.x](https://img.shields.io/badge/azurerm-5.x-7B42BC)](https://registry.terraform.io/providers/hashicorp/azurerm/latest)
+[![Claude Code skills](https://img.shields.io/badge/Claude%20Code-skills-D97757)](skills)
+
+**An Azure integration platform (Service Bus, Function Apps, Key Vault, API Management, Logic Apps) as layered
+Terraform modules, with secretless pipelines, that you can plan and test in under a minute without an Azure
+account, and that was deployed and load tested with 10,000 orders on a real subscription.**
+
+![Integration platform: shared, workload and application layers](docs/diagrams/integration-platform.png)
+
+## Try it in 3 commands
+
+No Azure credentials needed: the example test plans the whole platform against a mocked `azurerm` provider.
+
+```bash
+git clone https://github.com/rozekszymon/azure-integration-platform
+cd azure-integration-platform/terraform/examples/integration_platform
+terraform init -backend=false && terraform test
+```
+
+![terraform test: 2 passed, 0 failed](docs/images/terraform-test.gif)
+
+The output above is the real output of the example test in the [terraform workflow](.github/workflows/terraform.yml)
+(Terraform 1.17, azurerm 5.16; the module list from `init` is shortened).
+
+## What you get
+
+- **31 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
+  application (`function_app_stack`), built from 26 basic modules with one Azure resource each.
+- **No secrets anywhere:** managed identities and least-privilege roles per topic and subscription instead of
+  connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
+- **Tested before it touches Azure:** `terraform test` with mocked providers in CI on every pull request.
+- **Proven on real Azure:** sample .NET 10 publisher and subscriber function apps and a Service Bus load test;
+  the [lessons](docs/lessons/README.md) are written as rules with the numbers behind them.
+- **Claude Code skills** that teach an AI agent these conventions: `npx skills add rozekszymon/azure-integration-platform`.
+
+The story behind it is a five-part series on [dev.to](https://dev.to/szymon_roek_04933f670404/azure-terraform-modules-in-layers-tested-before-they-touch-azure-31gi).
 
 - New here? Start with the [setup guide](docs/setup/README.md) and the [example](terraform/examples/integration_platform).
 - What we learned the hard way, as rules: [docs/lessons](docs/lessons/README.md).
-- Releases: [CHANGELOG.md](CHANGELOG.md). License: [MIT](LICENSE).
+- Releases: [CHANGELOG.md](CHANGELOG.md). License: [MIT](LICENSE). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+If this saves you time, a star helps other people find it.
 
 ## Repository layout
 
@@ -24,8 +60,6 @@ scripts/         validate.sh and docs.sh
 
 Start with a **composite** module when you want a working stack quickly; use **basic** modules when you
 need full control over a single resource.
-
-[![terraform](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg)](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml)
 
 ## Requirements
 
@@ -82,7 +116,7 @@ Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.m
 
 Every module has a README with a usage example and generated inputs/outputs.
 
-## Quick start
+## Use a module in your own root module
 
 ```hcl
 terraform {
