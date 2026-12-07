@@ -1,6 +1,6 @@
 ---
 name: azure-bicep-module
-description: Create or update Azure Bicep modules in azure-integration-platform (basic and composite) with the shared/workload/application layering and the same conventions as the Terraform modules.
+description: Create or update Azure Bicep modules (basic and composite) with shared/workload/application layering and the same conventions as the Terraform modules.
 ---
 
 # Azure Bicep modules (azure-integration-platform)

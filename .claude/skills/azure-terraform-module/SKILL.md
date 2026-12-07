@@ -1,6 +1,6 @@
 ---
 name: azure-terraform-module
-description: Create or update Azure Terraform modules in azure-integration-platform (basic and composite), following the repo's azurerm 5.x conventions, layering, docs and tests.
+description: Create or update Azure Terraform modules (basic and composite) with azurerm 5.x, shared/workload/application layers, plan-time-safe count and for_each, terraform-docs and mocked terraform tests.
 ---
 
 # Azure Terraform modules (azure-integration-platform)
