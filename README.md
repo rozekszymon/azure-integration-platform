@@ -1,7 +1,5 @@
 # Azure integration platform
 
-[![skills.sh](https://skills.sh/b/rozekszymon/azure-integration-platform)](https://skills.sh/rozekszymon/azure-integration-platform)
-
 Infrastructure as code for Azure integration platforms: API Management, Service Bus, Logic Apps, Function
 Apps, Key Vault and monitoring. Terraform modules in layers, secretless deployment pipelines for GitHub
 Actions and Azure DevOps, sample function apps, and the lessons from deploying and load testing all of it on
@@ -136,8 +134,8 @@ Writing a new module with Claude? The repo skills in `.claude/skills/` (`azure-t
 
 ### Use the skills in your own repository
 
-The skills are listed on [skills.sh](https://skills.sh/rozekszymon/azure-integration-platform) and install into
-Claude Code, Cursor, Copilot and other agents with the [skills CLI](https://github.com/vercel-labs/skills):
+The skills install into Claude Code, Cursor, Copilot and other agents with the
+[skills CLI](https://github.com/vercel-labs/skills):
 
 ```bash
 npx skills add rozekszymon/azure-integration-platform                        # pick skills and agents
