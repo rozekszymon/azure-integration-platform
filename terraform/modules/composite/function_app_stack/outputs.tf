@@ -53,3 +53,8 @@ output "service_bus_sender_role_assignment_ids" {
   description = "Azure Service Bus Data Sender role assignment IDs, by topic name."
   value       = { for name, ra in azurerm_role_assignment.service_bus_sender : name => ra.id }
 }
+
+output "private_endpoint_ip_addresses" {
+  description = "Endpoint key (sites, blob, queue, table, key_vault) => private IP address."
+  value       = { for key, endpoint in module.private_endpoint : key => endpoint.private_ip_address }
+}

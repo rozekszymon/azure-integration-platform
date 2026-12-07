@@ -23,6 +23,7 @@ module "namespace" {
   premium_messaging_partitions  = var.premium_messaging_partitions
   local_auth_enabled            = var.local_auth_enabled
   public_network_access_enabled = var.public_network_access_enabled
+  network_rule_set              = var.network_rule_set
   minimum_tls_version           = var.minimum_tls_version
   log_analytics_workspace_id    = var.log_analytics_workspace_id
   diagnostics_enabled           = var.diagnostics_enabled

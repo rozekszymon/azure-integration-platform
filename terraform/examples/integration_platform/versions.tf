@@ -14,7 +14,13 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
+  features {
+    # The storage accounts are created through Azure Resource Manager only. Without this, refreshing a
+    # storage account calls its data plane, which a locked-down storage firewall (network_mode) rejects.
+    storage {
+      data_plane_available = false
+    }
+  }
 
   # null falls back to ARM_SUBSCRIPTION_ID, which the pipelines set from the service connection.
   subscription_id = var.subscription_id
@@ -24,6 +30,7 @@ provider "azurerm" {
     "Microsoft.Insights",
     "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
+    "Microsoft.Network",
     "Microsoft.OperationalInsights",
     "Microsoft.ServiceBus",
     "Microsoft.Storage",

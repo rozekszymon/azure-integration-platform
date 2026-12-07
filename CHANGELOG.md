@@ -4,6 +4,21 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Networking: seven basic modules in `terraform/modules/basic/network` (`virtual_network`, `subnet`,
+  `network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`)
+  and the `integration_network` composite: a spoke VNet with subnets from one map, one NSG per subnet, an
+  optional `0.0.0.0/0` route to a hub firewall, `privatelink.*` DNS zones and hub peering.
+- `integration_landing_zone`: `private_endpoint` (Key Vault and Service Bus), `service_bus_network_rule_set` and
+  `service_bus_public_network_access_enabled`. `service_bus_messaging` and `service_bus` take `network_rule_set`.
+- `function_app_stack`: `private_endpoint` (app, storage blob/queue/table, dedicated Key Vault),
+  `storage_network_rules`, `storage_public_network_access`, `public_network_access_enabled`, and
+  `dedicated_key_vault.network_acls`. All new inputs default to the old behaviour.
+- `naming`: `shared.virtual_network`.
+- Example: `network_mode` = `public` (default), `service_endpoints` or `private_endpoints`, all three planned in
+  the mocked test. The provider sets `storage.data_plane_available = false` and registers `Microsoft.Network`.
+- CI and `scripts/validate.sh` run `terraform test` in every folder that has tests, not only examples.
+- Docs: [docs/networking.md](docs/networking.md) with both options, two draw.io diagrams and the rules behind them.
+
 ## 0.2.0 (2026-12-07)
 
 - README: diagram, a 3-command quickstart that runs `terraform test` without Azure credentials, and an animation of

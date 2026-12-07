@@ -28,8 +28,10 @@ The output above is the real output of the example test in the [terraform workfl
 
 ## What you get
 
-- **31 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
-  application (`function_app_stack`), built from 26 basic modules with one Azure resource each.
+- **39 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
+  application (`function_app_stack`), built from 33 basic modules with one Azure resource each.
+- **Private networking when you need it:** a hub-spoke ready `integration_network` with VNet integration, and a
+  switch between service endpoints and private endpoints with private DNS ([docs/networking.md](docs/networking.md)).
 - **No secrets anywhere:** managed identities and least-privilege roles per topic and subscription instead of
   connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
 - **Tested before it touches Azure:** `terraform test` with mocked providers in CI on every pull request.
@@ -89,6 +91,7 @@ Ready-made combinations of the basic modules below, organised in three layers:
 | [function_app_stack](terraform/modules/composite/function_app_stack) | Linux Function App with storage, plan or shared plan, own Key Vault, App Insights, Service Bus subscriptions and sender/receiver roles per topic/subscription (no connection strings) |
 | [service_bus_messaging](terraform/modules/composite/service_bus_messaging) | Service Bus namespace with its complete topology from one map |
 | [monitoring](terraform/modules/composite/monitoring) | Log Analytics workspace + workspace-based Application Insights |
+| [integration_network](terraform/modules/composite/integration_network) | Spoke VNet with subnets from one map (VNet integration delegation, service endpoints, NSG per subnet), optional firewall route table, privatelink DNS zones and hub peering ([how to choose](docs/networking.md)) |
 
 A complete, tested example that combines them lives in [examples/integration_platform](terraform/examples/integration_platform).
 
@@ -112,6 +115,7 @@ Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.m
 | Compute | [service_plan](terraform/modules/basic/service_plan), [function_app_linux](terraform/modules/basic/function_app_linux) |
 | Logic Apps | [logic_app](terraform/modules/basic/logic_app), [logic_app_trigger_http_request_data](terraform/modules/basic/logic_app_trigger_http_request_data), [api_connectors/service_bus_managed_identity](terraform/modules/basic/api_connectors/service_bus_managed_identity) |
 | API Management | [api_management](terraform/modules/basic/api_management), [api_management_api](terraform/modules/basic/api_management_api), [api_management_api_operation](terraform/modules/basic/api_management_api_operation), [api_management_named_values](terraform/modules/basic/api_management_named_values), [api_management_subscription](terraform/modules/basic/api_management_subscription) |
+| Networking | [virtual_network](terraform/modules/basic/network/virtual_network), [subnet](terraform/modules/basic/network/subnet), [network_security_group](terraform/modules/basic/network/network_security_group), [route_table](terraform/modules/basic/network/route_table), [virtual_network_peering](terraform/modules/basic/network/virtual_network_peering), [private_dns_zone](terraform/modules/basic/network/private_dns_zone), [private_endpoint](terraform/modules/basic/network/private_endpoint) |
 | Storage | [storage_account_public](terraform/modules/basic/storage_account_public), [storage_container](terraform/modules/basic/storage_container), [storage_blob](terraform/modules/basic/storage_blob) |
 
 Every module has a README with a usage example and generated inputs/outputs.

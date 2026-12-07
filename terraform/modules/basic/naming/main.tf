@@ -22,6 +22,7 @@ locals {
     log_analytics_workspace = "log-${local.shared_base}"
     service_bus_namespace   = "sbns-${local.shared_base}${local.sfx}"
     api_management          = "apim-${local.shared_base}${local.sfx}"
+    virtual_network         = "vnet-${local.shared_base}"
   }
 
   workload = {

@@ -56,3 +56,67 @@ run "plan_prd" {
     error_message = "prd should use the production plan SKU."
   }
 }
+
+// The two ways of locking the platform to a virtual network. Both must plan in one apply,
+// with the network, the shared layer and the apps wired together.
+
+run "plan_service_endpoints" {
+  command = plan
+
+  variables {
+    network_mode = "service_endpoints"
+  }
+
+  assert {
+    condition     = length(module.network) == 1 && keys(module.network[0].subnet_ids) == ["app"]
+    error_message = "service_endpoints needs only the app (VNet integration) subnet."
+  }
+
+  assert {
+    condition     = length(module.network[0].private_dns_zone_ids) == 0
+    error_message = "service_endpoints needs no private DNS zones."
+  }
+
+  assert {
+    condition     = length(module.landing_zone.private_endpoint_ip_addresses) == 0 && length(module.publisher.private_endpoint_ip_addresses) == 0
+    error_message = "service_endpoints must not create private endpoints."
+  }
+
+  assert {
+    condition     = module.landing_zone.names.service_bus == "sbns-shared-dev-weu-01"
+    error_message = "Shared names must not change with the network mode."
+  }
+}
+
+run "plan_private_endpoints" {
+  command = plan
+
+  variables {
+    network_mode = "private_endpoints"
+  }
+
+  assert {
+    condition     = toset(keys(module.network[0].subnet_ids)) == toset(["app", "private-endpoints"])
+    error_message = "private_endpoints needs an app subnet and a private endpoint subnet."
+  }
+
+  assert {
+    condition     = toset(keys(module.network[0].private_dns_zone_ids)) == toset(["blob", "key_vault", "queue", "service_bus", "sites", "table"])
+    error_message = "Every service with a private endpoint needs its private DNS zone."
+  }
+
+  assert {
+    condition     = toset(keys(module.landing_zone.private_endpoint_ip_addresses)) == toset(["namespace", "vault"])
+    error_message = "The shared Key Vault and Service Bus need private endpoints."
+  }
+
+  assert {
+    condition     = toset(keys(module.publisher.private_endpoint_ip_addresses)) == toset(["blob", "queue", "sites", "table"])
+    error_message = "The publisher needs endpoints for the app and its storage."
+  }
+
+  assert {
+    condition     = toset(keys(module.subscriber.private_endpoint_ip_addresses)) == toset(["blob", "key_vault", "queue", "sites", "table"])
+    error_message = "The subscriber also needs an endpoint for its dedicated Key Vault."
+  }
+}

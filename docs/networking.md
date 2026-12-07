@@ -1,0 +1,103 @@
+# Networking: lock the integration platform to a virtual network
+
+By default the example platform runs on public endpoints, secured by Entra ID and managed identities. Many
+organisations also want the traffic between Function Apps, Service Bus, Key Vault and storage to stay inside
+their own network. This page explains the two common ways to do that, how the modules implement them, and
+what each one costs you.
+
+Modules: [integration_network](../terraform/modules/composite/integration_network) (composite) and the basic
+modules in [terraform/modules/basic/network](../terraform/modules/basic/network): `virtual_network`, `subnet`,
+`network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`.
+
+## The building blocks
+
+| Piece | What it does | Module |
+| ----- | ------------ | ------ |
+| Spoke virtual network | The address space of the integration platform, usually peered with a central hub | `virtual_network`, `virtual_network_peering` |
+| App subnet | Function Apps and Web Apps join it through **regional VNet integration** (delegation `Microsoft.Web/serverFarms`), so their outbound traffic starts in your network | `subnet`, `function_app_stack.integration_subnet_id` |
+| NSG per subnet | Allow and deny rules per subnet, with flow logs to Log Analytics | `network_security_group` |
+| Route table | Optional: `0.0.0.0/0` to the hub firewall, so outbound traffic is inspected (forced tunnelling) | `route_table` |
+| Service endpoints | Option A: the subnet reaches a service over the Azure backbone with its private source address, and the service firewall allows that subnet | `subnet.service_endpoints` + service firewalls |
+| Private endpoints | Option B: the service gets a private IP in a dedicated subnet, and public access can be turned off | `private_endpoint` |
+| Private DNS zones | Option B: `privatelink.*` zones that resolve the service names to the private IPs | `private_dns_zone` |
+
+![Option A: VNet integration and service endpoints](diagrams/integration-network-service-endpoints.png)
+
+![Option B: VNet integration, private endpoints and private DNS](diagrams/integration-network-private-endpoints.png)
+
+## Option A or option B?
+
+| | A: service endpoints | B: private endpoints |
+| - | -------------------- | -------------------- |
+| Service keeps a public endpoint | Yes, its firewall only lets your subnet (and chosen IPs) in | No, public access can be off |
+| Reachable from on-premises or a peered network | No, only from the subnet with the endpoint | Yes, through peering, VPN or ExpressRoute |
+| DNS changes | None | `privatelink.*` zones linked to every VNet that resolves the names (and conditional forwarders on-premises) |
+| Extra cost | None for the endpoints | Per endpoint per hour plus per GB processed, see [Private Link pricing](https://azure.microsoft.com/pricing/details/private-link/) |
+| Service Bus tier | Premium (VNet rules) | Premium (private endpoints) |
+| Exfiltration protection | Weak: the subnet may reach *any* instance of the service unless you add service endpoint policies | Strong: the endpoint maps to one resource |
+
+Microsoft's comparison: [Compare private endpoints and service endpoints](https://learn.microsoft.com/azure/virtual-network/vnet-integration-for-azure-services#compare-private-endpoints-and-service-endpoints).
+
+A common path is to start with option A for development environments and use option B for production, or
+to use B everywhere once the hub provides DNS.
+
+## Try both in the example
+
+The example has a `network_mode` variable: `public` (default), `service_endpoints` or `private_endpoints`.
+Both modes plan in the mocked test, without an Azure account:
+
+```bash
+cd terraform/examples/integration_platform
+terraform init -backend=false
+terraform test                                   # plans public, service_endpoints and private_endpoints
+terraform plan -var network_mode=private_endpoints -var subscription_id=<your subscription>   # against Azure
+```
+
+What changes per mode:
+
+| Resource | `service_endpoints` | `private_endpoints` |
+| -------- | ------------------- | ------------------- |
+| Virtual network | `vnet-shared-<env>-<region>`, `/22` from `network_address_space` | same |
+| Subnets | `snet-app` (`/26`, delegated, service endpoints ServiceBus, Storage, KeyVault) | `snet-app` (`/26`, delegated) and `snet-private-endpoints` (`/26`) |
+| Service Bus | Premium, firewall: default Deny, allow `snet-app` | Premium, private endpoint `namespace`, public access off |
+| Shared Key Vault | Firewall: default Deny, allow `snet-app` | Private endpoint `vault`, public access off |
+| App storage | Firewall: default Deny, allow `snet-app` | Firewall: default Deny, private endpoints `blob`, `queue`, `table` |
+| Function Apps | VNet integration on `snet-app`, all outbound traffic routed through it | Same, plus a private endpoint `sites` for inbound traffic |
+| Private DNS zones | none | `key_vault`, `service_bus`, `blob`, `queue`, `table`, `sites` |
+
+## Rules that make it work
+
+- **One App Service plan per integration subnet.** Apps on the same plan share the subnet. Use a `/26` or larger:
+  every instance of the plan takes an address, and a scale-out or a slot swap needs room for both. See
+  [Integrate your app with an Azure virtual network](https://learn.microsoft.com/azure/app-service/overview-vnet-integration#subnet-requirements).
+- **Route all outbound traffic** through the VNet (`vnet_route_all_enabled`, set by `function_app_stack` when the
+  subnet is set), otherwise calls to public endpoints skip your network and your firewall rules.
+- **Service endpoints are per subnet, not per resource.** Turn them on in the subnet *and* allow the subnet in the
+  service firewall; with only one of the two, the service rejects the traffic.
+- **Service Bus needs Premium** for virtual network rules and private endpoints
+  ([Service Bus network security](https://learn.microsoft.com/azure/service-bus-messaging/network-security)).
+  Premium is billed per messaging unit and hour: turn test environments off when you are done.
+- **A private endpoint needs its DNS record.** The module adds a DNS zone group, so Azure writes the A record into
+  the matching `privatelink.*` zone. Every VNet that must resolve the name, including a hub with a DNS resolver
+  for on-premises clients, needs a link to the zone (`private_dns_zone_virtual_network_links`). Zone names:
+  [Private endpoint DNS zone values](https://learn.microsoft.com/azure/private-link/private-endpoint-dns).
+- **Keep `private_endpoint_network_policies = Enabled`** on the private endpoint subnet if the NSG should also
+  filter traffic to the endpoints
+  ([Manage network policies for private endpoints](https://learn.microsoft.com/azure/private-link/disable-private-endpoint-network-policy)).
+- **The deployer must still reach the data plane it writes to.** Terraform writes Key Vault secrets through the
+  Key Vault data plane, so a vault that only accepts the private endpoint also needs the pipeline agent inside the
+  network (a self-hosted runner or a [Managed DevOps Pool](https://learn.microsoft.com/azure/devops/managed-devops-pools/overview)).
+  The example keeps the subscriber's own vault (where Terraform writes a secret) reachable for that reason, and
+  sets `features { storage { data_plane_available = false } }` so refreshing a locked storage account stays on
+  Azure Resource Manager.
+- **Peering is two resources.** Spoke to hub lives with the spoke; hub to spoke needs write access to the hub
+  (`hub.create_reverse_peering` in the same subscription, or the hub owner adds it).
+
+## Further reading
+
+- [Hub-spoke network topology in Azure](https://learn.microsoft.com/azure/architecture/networking/architecture/hub-spoke)
+- [Azure Functions networking options](https://learn.microsoft.com/azure/azure-functions/functions-networking-options)
+- [Virtual network service endpoints](https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview)
+- [What is a private endpoint?](https://learn.microsoft.com/azure/private-link/private-endpoint-overview)
+- [Azure Private Endpoint DNS integration](https://learn.microsoft.com/azure/private-link/private-endpoint-dns-integration)
+- [Network security groups](https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview)
