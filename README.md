@@ -129,8 +129,9 @@ module "landing_zone" {
 pre-commit install      # optional: run fmt, validate and docs on every commit
 ```
 
-Writing a new module with Claude? The repo skills in `.claude/skills/` (`azure-terraform-module`,
-`azure-bicep-module`) describe the conventions; [CLAUDE.md](CLAUDE.md) points to them.
+Writing a new module with Claude? The repo skills in [`skills/`](skills) (`azure-terraform-module`,
+`azure-bicep-module`) describe the conventions; [CLAUDE.md](CLAUDE.md) points to them. `.claude/skills/` links
+to the same folders, so Claude Code picks them up in this repository.
 
 ### Use the skills in your own repository
 

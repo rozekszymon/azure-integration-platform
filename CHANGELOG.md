@@ -4,6 +4,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Skills moved to `skills/<name>/SKILL.md`, the layout skills.sh indexes. `.claude/skills/` links to the same
+  folders, so Claude Code still loads them in this repository.
 - Load test script: the backlog query returns active and dead-letter counts on one line, so the dead-letter
   column is filled again.
 - Azure DevOps example: download the app artifacts by name. The first end-to-end run planned and applied
