@@ -1,9 +1,11 @@
 # Azure integration platform
 
+[![skills.sh](https://skills.sh/b/rozekszymon/azure-integration-platform)](https://skills.sh/rozekszymon/azure-integration-platform)
+
 Infrastructure as code for Azure integration platforms: API Management, Service Bus, Logic Apps, Function
 Apps, Key Vault and monitoring. Terraform modules in layers, secretless deployment pipelines for GitHub
 Actions and Azure DevOps, sample function apps, and the lessons from deploying and load testing all of it on
-a real subscription. Written for the SkyCloudNest blog.
+a real subscription. The story behind it is a five-part series on [dev.to](https://dev.to/szymon_roek_04933f670404/azure-terraform-modules-in-layers-tested-before-they-touch-azure-31gi).
 
 - New here? Start with the [setup guide](docs/setup/README.md) and the [example](terraform/examples/integration_platform).
 - What we learned the hard way, as rules: [docs/lessons](docs/lessons/README.md).
@@ -131,6 +133,20 @@ pre-commit install      # optional: run fmt, validate and docs on every commit
 
 Writing a new module with Claude? The repo skills in `.claude/skills/` (`azure-terraform-module`,
 `azure-bicep-module`) describe the conventions; [CLAUDE.md](CLAUDE.md) points to them.
+
+### Use the skills in your own repository
+
+The skills are listed on [skills.sh](https://skills.sh/rozekszymon/azure-integration-platform) and install into
+Claude Code, Cursor, Copilot and other agents with the [skills CLI](https://github.com/vercel-labs/skills):
+
+```bash
+npx skills add rozekszymon/azure-integration-platform                        # pick skills and agents
+npx skills add rozekszymon/azure-integration-platform --skill azure-terraform-module
+```
+
+They describe this repository's layout (`terraform/modules/basic|composite`, the `naming` module,
+`scripts/validate.sh`). In your own repository, keep the hard rules and the azurerm schema check, and replace the
+layer table, naming and validation commands with yours.
 
 The [terraform workflow](.github/workflows/terraform.yml) runs the same checks on every pull request. The example
 tests use `mock_provider`, so they need no Azure credentials.
