@@ -1,7 +1,7 @@
 # Working in azure-integration-platform
 
-- Terraform modules: follow `.claude/skills/azure-terraform-module/SKILL.md`.
-- Bicep modules: follow `.claude/skills/azure-bicep-module/SKILL.md`.
+- Terraform modules: follow `skills/azure-terraform-module/SKILL.md`.
+- Bicep modules: follow `skills/azure-bicep-module/SKILL.md`.
 - Validate with `./scripts/validate.sh` and regenerate docs with `./scripts/docs.sh` before opening a PR. Never push to main.
 - Diagrams: draw.io only, with Azure (and Terraform/GitHub) icons. Commit the `.drawio` and a PNG export to `docs/diagrams/`; see `scripts/diagrams/README.md`.
 - This repository is public: no client names, client code, IP ranges, tenant, subscription or group IDs.
