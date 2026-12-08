@@ -4,6 +4,9 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- README: new banner in the project brand, badges for Azure, .NET and stars, a support and creator section, and a
+  link to the companion [claude-skills](https://github.com/rozekszymon/claude-skills) repository.
+
 ## 0.2.0 (2026-12-07)
 
 - README: diagram, a 3-command quickstart that runs `terraform test` without Azure credentials, and an animation of
