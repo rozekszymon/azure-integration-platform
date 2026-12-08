@@ -13,8 +13,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 - Example: `network_mode` = `public` (default), `service_endpoints` or `private_endpoints`, with a plan test per mode.
   `deploy-example` takes it as an input; `terraform-deploy` gets a `tf_vars` input for non-secret run variables.
 - `function_app_stack` creates its storage tables with `azapi_resource` (Azure Resource Manager only), so the
-  pipeline still owns them behind a storage firewall. Adds the `Azure/azapi` provider to the module; a `moved`
-  block carries existing tables over.
+  pipeline still owns them behind a storage firewall. Adds the `Azure/azapi` provider to the module and a `moved`
+  block from `azurerm_storage_table`; run a plan before applying it to an environment that already has tables.
 - CI and `scripts/validate.sh` run `terraform test` in every folder that has tests.
 - Skills: `azure-terraform-module` learns the networking kind and rules; `azure-bicep-module` the networking folder.
 - Lessons: networking rules from the live test.
