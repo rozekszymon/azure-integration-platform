@@ -27,6 +27,14 @@ parameters:
   - name: DeployApplication
     type: boolean
     default: true
+  - name: NetworkMode
+    displayName: How the apps reach Service Bus, Key Vault and storage (docs/networking.md)
+    type: string
+    default: public
+    values:
+      - public
+      - service_endpoints
+      - private_endpoints
 
 variables:
   workingDirectory: terraform/examples/integration_platform
@@ -65,6 +73,11 @@ stages:
     parameters:
       ProvisionInfra: ${{ parameters.ProvisionInfra }}
       DeployApplication: ${{ parameters.DeployApplication }}
+      TfVars:
+        network_mode: ${{ parameters.NetworkMode }}
+      # Behind a firewall the agent IP is allowed around terraform apply and removed again.
+      # Needs pipelines/scripts in the checkout.
+      OpenDataPlaneFirewalls: ${{ ne(parameters.NetworkMode, 'public') }}
       WorkingDirectory: ${{ variables.workingDirectory }}
       StateKeyPrefix: integration_platform-
       # Variable groups integration-platform-dev, -tst, -acc, -prd hold TFSTATE_* and the secrets below.

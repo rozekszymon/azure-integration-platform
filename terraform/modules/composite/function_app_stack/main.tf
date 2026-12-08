@@ -39,6 +39,15 @@ locals {
       "SCM_DO_BUILD_DURING_DEPLOYMENT" = "false"
       "ENABLE_ORYX_BUILD"              = "false"
     },
+    local.plan_sku == "Y1" ? {} : {
+      // Set here so the deploy task (AzureFunctionApp / functions-action) finds them already in place and does
+      // not change app settings mid ZIP deploy: that restart, on a small shared plan, outlived the 230 s
+      // startup probe and Kudu dropped the package.
+      "WEBSITE_RUN_FROM_PACKAGE"            = "1"
+      "WEBSITES_ENABLE_APP_SERVICE_STORAGE" = "true"
+      "WEBSITES_CONTAINER_START_TIME_LIMIT" = "600"
+      "WEBSITE_ENABLE_SYNC_UPDATE_SITE"     = "true"
+    },
     var.service_bus == null ? {} : {
       // Identity-based Service Bus connection for triggers/bindings: Connection = "ServiceBusConnection".
       "ServiceBusConnection__fullyQualifiedNamespace" = var.service_bus.fully_qualified_namespace

@@ -45,6 +45,13 @@ on:
           Exported as TF_VAR_<key>; they override the var file. Secrets go in TF_VARS_JSON.
         type: string
         default: ""
+      open_data_plane_firewalls:
+        description: >-
+          Add the runner's public IP to the storage and Key Vault firewalls listed in the root module's
+          deployer_firewalls output for the deploy job, and remove it in an always-run cleanup step.
+          For hosted runners; in production prefer an agent inside the network (docs/networking.md).
+        type: boolean
+        default: false
       function_apps:
         description: >-
           Optional JSON map of terraform output name -> artifact name, e.g.
@@ -205,6 +212,18 @@ jobs:
             -backend-config="key=${STATE_KEY:-$(basename "$WORKDIR")-$ENVIRONMENT.tfstate}" \
             -backend-config="use_azuread_auth=true"
 
+      - uses: azure/login@v3
+        if: inputs.function_apps != '' || inputs.open_data_plane_firewalls
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Only around apply: the plan ran with the firewalls closed, so the IP never shows up as drift.
+      - name: Open data-plane firewalls for this runner
+        if: inputs.open_data_plane_firewalls
+        run: '"$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" open'
+
       # Applies exactly what was reviewed. Terraform refuses a stale plan if the state changed since.
       - name: terraform apply
         if: inputs.apply && needs.plan.outputs.has_changes == 'true'
@@ -220,13 +239,6 @@ jobs:
         with:
           pattern: app-*
           path: ${{ runner.temp }}/apps
-
-      - uses: azure/login@v3
-        if: inputs.function_apps != ''
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy function apps
         if: inputs.function_apps != ''
@@ -244,3 +256,7 @@ jobs:
             az functionapp deployment source config-zip --resource-group "$group" --name "$name" \
               --src "$APPS_DIR/$artifact.zip" --build-remote false --timeout 600
           done
+
+      - name: Close data-plane firewalls for this runner
+        if: always() && inputs.open_data_plane_firewalls
+        run: '"$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" close'

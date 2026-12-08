@@ -62,6 +62,8 @@ jobs:
       working_directory: terraform/examples/integration_platform
       apply: ${{ inputs.provision_infra }}
       tf_vars: '{"network_mode": "${{ inputs.network_mode }}"}'
+      # Behind a firewall the hosted runner gets its IP allowed for the deploy only, then removed.
+      open_data_plane_firewalls: ${{ inputs.network_mode != 'public' }}
       function_apps: >-
         ${{ inputs.deploy_application
           && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'

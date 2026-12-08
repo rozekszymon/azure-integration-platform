@@ -40,3 +40,11 @@ output "virtual_network_id" {
   description = "ID of the integration virtual network, or null when network_mode is public."
   value       = local.networked ? module.network[0].virtual_network_id : null
 }
+
+output "deployer_firewalls" {
+  description = "Storage accounts and Key Vaults behind a firewall. The pipelines add their agent IP to these for the deploy and remove it afterwards (open_data_plane_firewalls)."
+  value = local.networked ? concat(
+    local.service_endpoints ? [module.landing_zone.key_vault_id] : [],
+    [module.publisher.storage_account_id, module.subscriber.storage_account_id],
+  ) : []
+}
