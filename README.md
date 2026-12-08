@@ -11,6 +11,8 @@
   <img src="https://img.shields.io/badge/Azure-Service%20Bus%20%C2%B7%20Functions-0078D4.svg?logo=microsoftazure&logoColor=white" alt="Azure">
   <img src="https://img.shields.io/badge/.NET%2010-isolated%20Functions-512BD4.svg?logo=dotnet&logoColor=white" alt=".NET 10">
   <a href="skills"><img src="https://img.shields.io/badge/Claude%20Code-skills-D97757.svg" alt="Claude Code skills"></a>
+  <a href="https://www.linkedin.com/in/szymon-rozek-2455b4156/"><img src="https://img.shields.io/badge/LinkedIn-Szymon%20Ro%C5%BCek-0A66C2.svg?logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+  <a href="https://x.com/szymon_rozek"><img src="https://img.shields.io/badge/X-@szymon__rozek-000000.svg?logo=x&logoColor=white" alt="X"></a>
   <a href="https://github.com/rozekszymon/azure-integration-platform/stargazers"><img src="https://img.shields.io/github/stars/rozekszymon/azure-integration-platform?style=flat&color=674AFC" alt="GitHub stars"></a>
 </p>
 
@@ -204,5 +206,6 @@ tests use `mock_provider`, so they need no Azure credentials.
 Made with ❤️ by **Szymon Rożek**, .NET and Azure integration engineer, built in public.
 
 - X: [@szymon_rozek](https://x.com/szymon_rozek)
+- LinkedIn: [Szymon Rożek](https://www.linkedin.com/in/szymon-rozek-2455b4156/)
 - GitHub: [@rozekszymon](https://github.com/rozekszymon)
 - Claude Code skills for .NET and Azure: [claude-skills](https://github.com/rozekszymon/claude-skills)
