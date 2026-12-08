@@ -1,9 +1,20 @@
-# Azure integration platform
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="Azure integration platform: Terraform modules in layers, 10,000 orders load tested" width="100%">
+</p>
 
-[![terraform](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg)](https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![azurerm 5.x](https://img.shields.io/badge/azurerm-5.x-7B42BC)](https://registry.terraform.io/providers/hashicorp/azurerm/latest)
-[![Claude Code skills](https://img.shields.io/badge/Claude%20Code-skills-D97757)](skills)
+<h1 align="center">Azure integration platform</h1>
+
+<p align="center">
+  <a href="https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml"><img src="https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg" alt="terraform"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-674AFC.svg" alt="License: MIT"></a>
+  <a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest"><img src="https://img.shields.io/badge/azurerm-5.x-844FBA.svg?logo=terraform&logoColor=white" alt="azurerm 5.x"></a>
+  <img src="https://img.shields.io/badge/Azure-Service%20Bus%20%C2%B7%20Functions-0078D4.svg?logo=microsoftazure&logoColor=white" alt="Azure">
+  <img src="https://img.shields.io/badge/.NET%2010-isolated%20Functions-512BD4.svg?logo=dotnet&logoColor=white" alt=".NET 10">
+  <a href="skills"><img src="https://img.shields.io/badge/Claude%20Code-skills-D97757.svg" alt="Claude Code skills"></a>
+  <a href="https://www.linkedin.com/in/szymon-rozek-2455b4156/"><img src="https://img.shields.io/badge/LinkedIn-Szymon%20Ro%C5%BCek-0A66C2.svg?logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+  <a href="https://x.com/szymon_rozek"><img src="https://img.shields.io/badge/X-@szymon__rozek-000000.svg?logo=x&logoColor=white" alt="X"></a>
+  <a href="https://github.com/rozekszymon/azure-integration-platform/stargazers"><img src="https://img.shields.io/github/stars/rozekszymon/azure-integration-platform?style=flat&color=674AFC" alt="GitHub stars"></a>
+</p>
 
 **An Azure integration platform (Service Bus, Function Apps, Key Vault, API Management, Logic Apps) as layered
 Terraform modules, with secretless pipelines, that you can plan and test in under a minute without an Azure
@@ -38,6 +49,7 @@ The output above is the real output of the example test in the [terraform workfl
 - **Proven on real Azure:** sample .NET 10 publisher and subscriber function apps and a Service Bus load test;
   the [lessons](docs/lessons/README.md) are written as rules with the numbers behind them.
 - **Claude Code skills** that teach an AI agent these conventions: `npx skills add rozekszymon/azure-integration-platform`.
+  For C#, Functions messaging, APIs and tests, see [claude-skills](https://github.com/rozekszymon/claude-skills).
 
 The story behind it is a five-part series on [dev.to](https://dev.to/szymon_roek_04933f670404/azure-terraform-modules-in-layers-tested-before-they-touch-azure-31gi).
 
@@ -187,3 +199,17 @@ layer table, naming and validation commands with yours.
 
 The [terraform workflow](.github/workflows/terraform.yml) runs the same checks on every pull request. The example
 tests use `mock_provider`, so they need no Azure credentials.
+
+## Support
+
+- Questions, bugs or a module you need: [open an issue](https://github.com/rozekszymon/azure-integration-platform/issues).
+- If this saves you a week of Terraform, **a star** helps other Azure engineers find it.
+
+## Creator
+
+Made with ❤️ by **Szymon Rożek**, .NET and Azure integration engineer, built in public.
+
+- X: [@szymon_rozek](https://x.com/szymon_rozek)
+- LinkedIn: [Szymon Rożek](https://www.linkedin.com/in/szymon-rozek-2455b4156/)
+- GitHub: [@rozekszymon](https://github.com/rozekszymon)
+- Claude Code skills for .NET and Azure: [claude-skills](https://github.com/rozekszymon/claude-skills)

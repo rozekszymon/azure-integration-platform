@@ -4,6 +4,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- README: new banner in the project brand, badges for Azure, .NET and stars, a support and creator section, and a
+  link to the companion [claude-skills](https://github.com/rozekszymon/claude-skills) repository.
 - Networking: seven basic modules in `terraform/modules/basic/network` (`virtual_network`, `subnet`,
   `network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`)
   and the `integration_network` composite: a spoke VNet with subnets from one map, one NSG per subnet, an
