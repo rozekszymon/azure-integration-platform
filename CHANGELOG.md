@@ -18,6 +18,8 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 - `naming`: `shared.virtual_network`.
 - Example: `network_mode` = `public` (default), `service_endpoints` or `private_endpoints`, all three planned in
   the mocked test. The provider sets `storage.data_plane_available = false` and registers `Microsoft.Network`.
+- Pipelines: `terraform-deploy.yml` takes `tf_vars` (non-secret Terraform variables for one run); `deploy-example`
+  has a `network_mode` choice.
 - CI and `scripts/validate.sh` run `terraform test` in every folder that has tests, not only examples.
 - Docs: [docs/networking.md](docs/networking.md) with both options, two draw.io diagrams and the rules behind them.
 

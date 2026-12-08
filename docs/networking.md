@@ -53,6 +53,11 @@ terraform test                                   # plans public, service_endpoin
 terraform plan -var network_mode=private_endpoints -var subscription_id=<your subscription>   # against Azure
 ```
 
+Or deploy it with the pipeline: run **deploy-example** (Actions tab, *Run workflow*) and pick `network_mode`.
+The reusable `terraform-deploy.yml` passes it to Terraform through its `tf_vars` input. Switching an existing
+deployment from `service_endpoints` to `private_endpoints` is an in-place change: the plan adds the endpoint
+subnet, zones and endpoints, and removes the firewall rules.
+
 What changes per mode:
 
 | Resource | `service_endpoints` | `private_endpoints` |
