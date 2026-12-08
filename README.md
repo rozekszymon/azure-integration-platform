@@ -66,7 +66,7 @@ terraform/
   modules/
     basic/       simple modules: one Azure resource (plus its diagnostics/locks), no other modules inside
     composite/   combined modules built from basic modules: a whole layer or stack in one call
-    networking/  network composites: VNet, subnets, NSGs, routes, private DNS and peering in one call
+      networking/  network composites: VNet, subnets, NSGs, routes, private DNS and peering in one call
   examples/      complete root modules that combine composites, with plan tests
 bicep/           Bicep modules (coming soon), same basic/composite split
 pipelines/       deployment pipelines for Terraform: GitHub Actions and Azure DevOps (plan -> approval -> apply)
@@ -107,16 +107,16 @@ Ready-made combinations of the basic modules below, organised in three layers:
 
 A complete, tested example that combines them lives in [examples/integration_platform](terraform/examples/integration_platform).
 
-## Networking modules (`terraform/modules/networking`)
+## Networking composites (`terraform/modules/composite/networking`)
 
 Composites that build the network the platform runs in, from the basic network modules
-(`terraform/modules/basic/network`). They take more decisions than a plain composite (address plan, service
-endpoints or private endpoints, DNS, hub), so they have their own folder and a guide:
+(`terraform/modules/basic/network`): basic for one network resource, composite for a whole network. They take more decisions than a plain composite (address plan, service
+endpoints or private endpoints, DNS, hub), so they have their own subfolder of `composite` and a guide:
 [docs/networking.md](docs/networking.md).
 
 | Module | What you get |
 | ------ | ------------ |
-| [integration_network](terraform/modules/networking/integration_network) | Spoke VNet with subnets from one map (VNet integration delegation, service endpoints, NSG per subnet), optional firewall route table, privatelink DNS zones and hub peering |
+| [integration_network](terraform/modules/composite/networking/integration_network) | Spoke VNet with subnets from one map (VNet integration delegation, service endpoints, NSG per subnet), optional firewall route table, privatelink DNS zones and hub peering |
 
 The example switches between `public`, `service_endpoints` and `private_endpoints` with one variable,
 `network_mode`:

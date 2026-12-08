@@ -17,7 +17,7 @@ Microsoft docs: [Hub-spoke network topology](https://learn.microsoft.com/azure/a
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/networking/integration_network?ref=main"
+  source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/composite/networking/integration_network?ref=main"
 
   name                = "vnet-integration-dev-weu"
   location            = "westeurope"
@@ -56,14 +56,14 @@ module "network" {
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| network\_security\_group | ../../basic/network/network_security_group | n/a |
-| peering\_from\_hub | ../../basic/network/virtual_network_peering | n/a |
-| peering\_to\_hub | ../../basic/network/virtual_network_peering | n/a |
-| private\_dns\_zone | ../../basic/network/private_dns_zone | n/a |
-| resource\_group | ../../basic/resource_group | n/a |
-| route\_table | ../../basic/network/route_table | n/a |
-| subnet | ../../basic/network/subnet | n/a |
-| virtual\_network | ../../basic/network/virtual_network | n/a |
+| network\_security\_group | ../../../basic/network/network_security_group | n/a |
+| peering\_from\_hub | ../../../basic/network/virtual_network_peering | n/a |
+| peering\_to\_hub | ../../../basic/network/virtual_network_peering | n/a |
+| private\_dns\_zone | ../../../basic/network/private_dns_zone | n/a |
+| resource\_group | ../../../basic/resource_group | n/a |
+| route\_table | ../../../basic/network/route_table | n/a |
+| subnet | ../../../basic/network/subnet | n/a |
+| virtual\_network | ../../../basic/network/virtual_network | n/a |
 
 ## Inputs
 

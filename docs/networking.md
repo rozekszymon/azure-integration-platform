@@ -5,7 +5,7 @@ organisations also want the traffic between Function Apps, Service Bus, Key Vaul
 their own network. This page explains the two common ways to do that, how the modules implement them, and
 what each one costs you.
 
-Modules: [integration_network](../terraform/modules/networking/integration_network) (composite) and the basic
+Modules: [integration_network](../terraform/modules/composite/networking/integration_network) (composite) and the basic
 modules in [terraform/modules/basic/network](../terraform/modules/basic/network): `virtual_network`, `subnet`,
 `network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`.
 

@@ -1,6 +1,6 @@
 ---
 name: azure-terraform-module
-description: Create or update Azure Terraform modules (basic, composite and networking) with azurerm 5.x, shared/workload/application layers, plan-time-safe count and for_each, terraform-docs and mocked terraform tests.
+description: Create or update Azure Terraform modules (basic and composite, including networking) with azurerm 5.x, shared/workload/application layers, plan-time-safe count and for_each, terraform-docs and mocked terraform tests.
 ---
 
 # Azure Terraform modules (azure-integration-platform)
@@ -13,7 +13,7 @@ Use this when adding or changing a module under `terraform/modules/`, or an exam
 | ---- | ------ | ---- |
 | **basic** | `terraform/modules/basic/<name>` | One Azure resource (plus its diagnostic setting, locks or tightly bound child resources). No `module` blocks. |
 | **composite** | `terraform/modules/composite/<name>` | Combines basic modules (and other composites) into a stack or a layer. Contains wiring and role assignments, little raw resource code. |
-| **networking** | `terraform/modules/networking/<name>` | A composite that builds network: VNet, subnets, NSGs, routes, private DNS, peering, from the basic modules in `terraform/modules/basic/network`. Follow section 4 as well. |
+| **composite (networking)** | `terraform/modules/composite/networking/<name>` | A composite that builds network: VNet, subnets, NSGs, routes, private DNS, peering, from the basic modules in `terraform/modules/basic/network`. Follow section 4 as well. |
 
 Composites follow three layers. Put new functionality in the layer that owns it:
 

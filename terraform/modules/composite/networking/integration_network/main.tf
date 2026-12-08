@@ -46,7 +46,7 @@ locals {
 }
 
 module "resource_group" {
-  source = "../../basic/resource_group"
+  source = "../../../basic/resource_group"
   count  = var.create_resource_group ? 1 : 0
 
   name     = var.resource_group_name
@@ -55,7 +55,7 @@ module "resource_group" {
 }
 
 module "virtual_network" {
-  source = "../../basic/network/virtual_network"
+  source = "../../../basic/network/virtual_network"
 
   name                       = var.name
   location                   = var.location
@@ -68,7 +68,7 @@ module "virtual_network" {
 }
 
 module "network_security_group" {
-  source   = "../../basic/network/network_security_group"
+  source   = "../../../basic/network/network_security_group"
   for_each = local.nsg_subnets
 
   name                       = "nsg-${var.name}-${each.key}"
@@ -81,7 +81,7 @@ module "network_security_group" {
 }
 
 module "route_table" {
-  source = "../../basic/network/route_table"
+  source = "../../../basic/network/route_table"
   count  = local.route_table_enabled ? 1 : 0
 
   name                          = "rt-${var.name}"
@@ -103,7 +103,7 @@ module "route_table" {
 }
 
 module "subnet" {
-  source   = "../../basic/network/subnet"
+  source   = "../../../basic/network/subnet"
   for_each = var.subnets
 
   name                              = each.value.name != null ? each.value.name : "snet-${each.key}"
@@ -119,7 +119,7 @@ module "subnet" {
 }
 
 module "private_dns_zone" {
-  source   = "../../basic/network/private_dns_zone"
+  source   = "../../../basic/network/private_dns_zone"
   for_each = local.private_dns_zones
 
   name                  = each.value
@@ -131,7 +131,7 @@ module "private_dns_zone" {
 // MARK: hub peering
 
 module "peering_to_hub" {
-  source = "../../basic/network/virtual_network_peering"
+  source = "../../../basic/network/virtual_network_peering"
   count  = var.hub == null ? 0 : 1
 
   name                      = "peer-${var.name}-to-hub"
@@ -145,7 +145,7 @@ module "peering_to_hub" {
 // Only when the hub is in the same subscription and this pipeline may write to it. Otherwise the hub
 // owner adds its side, or you call the virtual_network_peering module with a provider for the hub.
 module "peering_from_hub" {
-  source = "../../basic/network/virtual_network_peering"
+  source = "../../../basic/network/virtual_network_peering"
   count  = var.hub == null ? 0 : (var.hub.create_reverse_peering ? 1 : 0)
 
   name                      = "peer-hub-to-${var.name}"
