@@ -1,6 +1,6 @@
 ---
 name: azure-bicep-module
-description: Create or update Azure Bicep modules (basic and composite) with shared/workload/application layering and the same conventions as the Terraform modules.
+description: Create or update Azure Bicep modules (basic, composite and networking) with shared/workload/application layering and the same conventions as the Terraform modules.
 ---
 
 # Azure Bicep modules (azure-integration-platform)
@@ -19,6 +19,8 @@ bicep/
       README.md
       tests/main.test.bicep   minimal deployment used by `bicep build` / what-if
     composite/<name>/     combines basic modules into a stack or layer
+    networking/<name>/    network composites (VNet, subnets, NSGs, private DNS, peering); follow the
+                          networking rules in the azure-terraform-module skill (section 4)
   examples/<name>/        full deployment: main.bicep + environments/<env>.bicepparam
 ```
 

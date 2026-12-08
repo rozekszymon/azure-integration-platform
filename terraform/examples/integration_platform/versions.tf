@@ -2,6 +2,10 @@ terraform {
   required_version = ">= 1.9"
 
   required_providers {
+    azapi = {
+      source  = "Azure/azapi"
+      version = ">= 2.0, < 3.0"
+    }
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 5.16"
@@ -14,7 +18,13 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
+  features {
+    # The storage accounts are created through Azure Resource Manager only. Without this, refreshing a
+    # storage account calls its data plane, which a locked-down storage firewall (network_mode) rejects.
+    storage {
+      data_plane_available = false
+    }
+  }
 
   # null falls back to ARM_SUBSCRIPTION_ID, which the pipelines set from the service connection.
   subscription_id = var.subscription_id
@@ -24,9 +34,15 @@ provider "azurerm" {
     "Microsoft.Insights",
     "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
+    "Microsoft.Network",
     "Microsoft.OperationalInsights",
     "Microsoft.ServiceBus",
     "Microsoft.Storage",
     "Microsoft.Web",
   ]
+}
+
+# Creates the storage tables through Azure Resource Manager. Reads the same ARM_* settings as azurerm.
+provider "azapi" {
+  subscription_id = var.subscription_id
 }

@@ -39,8 +39,10 @@ The output above is the real output of the example test in the [terraform workfl
 
 ## What you get
 
-- **31 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
-  application (`function_app_stack`), built from 26 basic modules with one Azure resource each.
+- **39 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
+  application (`function_app_stack`), built from 33 basic modules with one Azure resource each.
+- **Private networking when you need it:** one switch puts the platform in a VNet, with service endpoints or
+  private endpoints and private DNS, tested live on Azure ([how to choose](docs/networking.md)).
 - **No secrets anywhere:** managed identities and least-privilege roles per topic and subscription instead of
   connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
 - **Tested before it touches Azure:** `terraform test` with mocked providers in CI on every pull request.
@@ -64,6 +66,7 @@ terraform/
   modules/
     basic/       simple modules: one Azure resource (plus its diagnostics/locks), no other modules inside
     composite/   combined modules built from basic modules: a whole layer or stack in one call
+    networking/  network composites: VNet, subnets, NSGs, routes, private DNS and peering in one call
   examples/      complete root modules that combine composites, with plan tests
 bicep/           Bicep modules (coming soon), same basic/composite split
 pipelines/       deployment pipelines for Terraform: GitHub Actions and Azure DevOps (plan -> approval -> apply)
@@ -80,7 +83,7 @@ need full control over a single resource.
 | Terraform | >= 1.9 (tested with 1.17) |
 | hashicorp/azurerm | 5.x |
 | hashicorp/azuread | 3.x (API Management modules only) |
-| Azure/azapi | 2.x (`logic_app_trigger_http_request_data` only) |
+| Azure/azapi | 2.x (`logic_app_trigger_http_request_data`, storage tables in `function_app_stack`) |
 
 ## Composite modules (`terraform/modules/composite`)
 
@@ -104,6 +107,24 @@ Ready-made combinations of the basic modules below, organised in three layers:
 
 A complete, tested example that combines them lives in [examples/integration_platform](terraform/examples/integration_platform).
 
+## Networking modules (`terraform/modules/networking`)
+
+Composites that build the network the platform runs in, from the basic network modules
+(`terraform/modules/basic/network`). They take more decisions than a plain composite (address plan, service
+endpoints or private endpoints, DNS, hub), so they have their own folder and a guide:
+[docs/networking.md](docs/networking.md).
+
+| Module | What you get |
+| ------ | ------------ |
+| [integration_network](terraform/modules/networking/integration_network) | Spoke VNet with subnets from one map (VNet integration delegation, service endpoints, NSG per subnet), optional firewall route table, privatelink DNS zones and hub peering |
+
+The example switches between `public`, `service_endpoints` and `private_endpoints` with one variable,
+`network_mode`:
+
+| Service endpoints | Private endpoints |
+| --- | --- |
+| ![Service endpoints](docs/diagrams/integration-network-service-endpoints.png) | ![Private endpoints](docs/diagrams/integration-network-private-endpoints.png) |
+
 ## Deployment pipelines (`pipelines/`)
 
 Plan, approve and apply a root module through `dev -> tst -> acc -> prd`, then deploy the function app
@@ -124,6 +145,7 @@ Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.m
 | Compute | [service_plan](terraform/modules/basic/service_plan), [function_app_linux](terraform/modules/basic/function_app_linux) |
 | Logic Apps | [logic_app](terraform/modules/basic/logic_app), [logic_app_trigger_http_request_data](terraform/modules/basic/logic_app_trigger_http_request_data), [api_connectors/service_bus_managed_identity](terraform/modules/basic/api_connectors/service_bus_managed_identity) |
 | API Management | [api_management](terraform/modules/basic/api_management), [api_management_api](terraform/modules/basic/api_management_api), [api_management_api_operation](terraform/modules/basic/api_management_api_operation), [api_management_named_values](terraform/modules/basic/api_management_named_values), [api_management_subscription](terraform/modules/basic/api_management_subscription) |
+| Network | [virtual_network](terraform/modules/basic/network/virtual_network), [subnet](terraform/modules/basic/network/subnet), [network_security_group](terraform/modules/basic/network/network_security_group), [route_table](terraform/modules/basic/network/route_table), [virtual_network_peering](terraform/modules/basic/network/virtual_network_peering), [private_dns_zone](terraform/modules/basic/network/private_dns_zone), [private_endpoint](terraform/modules/basic/network/private_endpoint) |
 | Storage | [storage_account_public](terraform/modules/basic/storage_account_public), [storage_container](terraform/modules/basic/storage_container), [storage_blob](terraform/modules/basic/storage_blob) |
 
 Every module has a README with a usage example and generated inputs/outputs.

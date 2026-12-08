@@ -116,3 +116,14 @@ variable "diagnostics_enabled" {
   description = "Set to true when log_analytics_workspace_id comes from a resource created in the same apply. Null means: enabled when the ID is set."
   default     = null
 }
+
+variable "network_rule_set" {
+  type = object({
+    default_action           = optional(string, "Deny")
+    trusted_services_allowed = optional(bool, true)
+    ip_rules                 = optional(list(string), [])
+    subnet_ids               = optional(list(string), [])
+  })
+  description = "Namespace firewall (IP ranges and service endpoint subnets, the latter Premium only). Null leaves it open."
+  default     = null
+}

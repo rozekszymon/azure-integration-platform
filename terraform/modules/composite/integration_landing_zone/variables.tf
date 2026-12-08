@@ -141,3 +141,31 @@ variable "create_workload_identity" {
   description = "Create a shared user-assigned identity with Key Vault Secrets User, Service Bus Data Sender/Receiver and Monitoring Metrics Publisher."
   default     = true
 }
+
+variable "service_bus_public_network_access_enabled" {
+  type        = bool
+  description = "Allow public network access to the Service Bus namespace. Set to false when clients only use the private endpoint."
+  default     = true
+}
+
+variable "service_bus_network_rule_set" {
+  type = object({
+    default_action           = optional(string, "Deny")
+    trusted_services_allowed = optional(bool, true)
+    ip_rules                 = optional(list(string), [])
+    subnet_ids               = optional(list(string), []) // subnets with the Microsoft.ServiceBus service endpoint (Premium only)
+  })
+  description = "Service Bus firewall. With subnet_ids this is the service endpoint way of locking the namespace to your network."
+  default     = null
+}
+
+variable "private_endpoint" {
+  type = object({
+    subnet_id            = string
+    private_dns_zone_ids = optional(map(string), {}) // service key => zone ID, e.g. the private_dns_zone_ids output of integration_network
+    key_vault            = optional(bool, true)
+    service_bus          = optional(bool, true) // needs the Premium SKU
+  })
+  description = "Create private endpoints for the shared Key Vault and the Service Bus namespace in subnet_id, with DNS records in the key_vault and service_bus zones. Null creates none."
+  default     = null
+}

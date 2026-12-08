@@ -4,6 +4,21 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Networking, tested live on Azure: 7 basic network modules (`virtual_network`, `subnet`,
+  `network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`) and
+  a new `terraform/modules/networking` folder with `integration_network` (spoke VNet, subnets from one map, NSG per
+  subnet, optional firewall route, privatelink DNS zones, hub peering). Guide with diagrams: `docs/networking.md`.
+- `integration_landing_zone`, `function_app_stack`, `service_bus` and `service_bus_messaging` take network inputs:
+  Service Bus network rules, storage and Key Vault firewalls, VNet integration and private endpoints.
+- Example: `network_mode` = `public` (default), `service_endpoints` or `private_endpoints`, with a plan test per mode.
+  `deploy-example` takes it as an input; `terraform-deploy` gets a `tf_vars` input for non-secret run variables.
+- `function_app_stack` creates its storage tables with `azapi_resource` (Azure Resource Manager only), so the
+  pipeline still owns them behind a storage firewall. Adds the `Azure/azapi` provider to the module; a `moved`
+  block carries existing tables over.
+- CI and `scripts/validate.sh` run `terraform test` in every folder that has tests.
+- Skills: `azure-terraform-module` learns the networking kind and rules; `azure-bicep-module` the networking folder.
+- Lessons: networking rules from the live test.
+
 - README: new banner in the project brand, badges for Azure, .NET and stars, a support and creator section, and a
   link to the companion [claude-skills](https://github.com/rozekszymon/claude-skills) repository.
 

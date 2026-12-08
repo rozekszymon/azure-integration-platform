@@ -52,3 +52,20 @@ variable "tags" {
   description = "Extra tags."
   default     = {}
 }
+
+variable "network_mode" {
+  type        = string
+  description = "How apps reach Service Bus, Key Vault and storage: public, service_endpoints or private_endpoints. The last two add a virtual network and switch Service Bus to Premium."
+  default     = "public"
+
+  validation {
+    condition     = contains(["public", "service_endpoints", "private_endpoints"], var.network_mode)
+    error_message = "network_mode must be public, service_endpoints or private_endpoints."
+  }
+}
+
+variable "network_address_space" {
+  type        = string
+  description = "Address space of the integration virtual network (a /22 gives room for 16 /26 subnets)."
+  default     = "10.20.0.0/22"
+}

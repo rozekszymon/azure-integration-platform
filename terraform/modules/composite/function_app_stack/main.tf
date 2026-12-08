@@ -84,14 +84,25 @@ module "storage_account" {
   resource_group_name       = local.resource_group_name
   replication_type          = var.storage_replication_type
   shared_access_key_enabled = !var.storage_uses_managed_identity || var.storage_shared_access_key_enabled
+  public_network_access     = var.storage_public_network_access
+  network_rules             = var.storage_network_rules
   tags                      = var.tags
 }
 
-resource "azurerm_storage_table" "table" {
+// Created through Azure Resource Manager only (azapi), never the table data plane: a storage firewall that admits
+// only the app subnet (service endpoints or private endpoints) answers 403 to a deployer outside the network, and
+// azurerm_storage_table checks for the table in a way that firewall rejects.
+resource "azapi_resource" "table" {
   for_each = toset(var.storage_tables)
 
-  name               = each.value
-  storage_account_id = module.storage_account.id
+  type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2024-01-01"
+  name      = each.value
+  parent_id = "${module.storage_account.id}/tableServices/default"
+}
+
+moved {
+  from = azurerm_storage_table.table
+  to   = azapi_resource.table
 }
 
 module "service_plan" {
@@ -130,6 +141,8 @@ module "key_vault" {
   soft_delete_retention_days             = var.dedicated_key_vault.soft_delete_retention_days
   add_current_principal_as_administrator = true
   secret_administrators                  = var.dedicated_key_vault.secret_officers
+  public_network_access_enabled          = var.dedicated_key_vault.public_network_access_enabled
+  network_acls                           = var.dedicated_key_vault.network_acls
   log_analytics_workspace_id             = var.log_analytics_workspace_id
   diagnostics_enabled                    = var.diagnostics_enabled
   tags                                   = var.tags
@@ -155,6 +168,7 @@ module "function_app" {
   vnet_integration_enabled               = var.vnet_integration_enabled
   route_all_outbound_traffic             = var.vnet_integration_enabled == true || var.integration_subnet_id != null
   ip_restrictions                        = var.ip_restrictions
+  public_network_access_enabled          = var.public_network_access_enabled
   ip_restriction_default_action          = length(var.ip_restrictions) > 0 ? "Deny" : "Allow"
   log_analytics_workspace_id             = var.log_analytics_workspace_id
   diagnostics_enabled                    = var.diagnostics_enabled
@@ -242,4 +256,46 @@ resource "azurerm_role_assignment" "storage" {
   principal_id                     = module.function_app.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
+}
+
+// MARK: private endpoints
+
+locals {
+  private_endpoints = var.private_endpoint == null ? {} : merge(
+    var.private_endpoint.function_app ? {
+      sites = {
+        name        = "pe-${var.function_app_name}-sites"
+        resource_id = module.function_app.id
+        subresource = "sites"
+      }
+    } : {},
+    {
+      for subresource in var.private_endpoint.storage : subresource => {
+        name        = "pe-${var.storage_account_name}-${subresource}"
+        resource_id = module.storage_account.id
+        subresource = subresource
+      }
+    },
+    var.private_endpoint.key_vault && var.dedicated_key_vault != null ? {
+      key_vault = {
+        name        = "pe-${var.dedicated_key_vault.name}-vault"
+        resource_id = module.key_vault[0].id
+        subresource = "vault"
+      }
+    } : {},
+  )
+}
+
+module "private_endpoint" {
+  source   = "../../basic/network/private_endpoint"
+  for_each = local.private_endpoints
+
+  name                 = each.value.name
+  location             = var.location
+  resource_group_name  = local.resource_group_name
+  subnet_id            = var.private_endpoint.subnet_id
+  target_resource_id   = each.value.resource_id
+  subresource_name     = each.value.subresource
+  private_dns_zone_ids = contains(keys(var.private_endpoint.private_dns_zone_ids), each.key) ? [var.private_endpoint.private_dns_zone_ids[each.key]] : []
+  tags                 = var.tags
 }

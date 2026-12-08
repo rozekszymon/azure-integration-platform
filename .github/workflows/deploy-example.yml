@@ -19,6 +19,11 @@ on:
         description: Build and deploy the function apps
         type: boolean
         default: true
+      network_mode:
+        description: How the apps reach Service Bus, Key Vault and storage (docs/networking.md)
+        type: choice
+        options: [public, service_endpoints, private_endpoints]
+        default: public
 
 permissions:
   contents: read
@@ -56,6 +61,7 @@ jobs:
       environment: ${{ inputs.environment }}
       working_directory: terraform/examples/integration_platform
       apply: ${{ inputs.provision_infra }}
+      tf_vars: '{"network_mode": "${{ inputs.network_mode }}"}'
       function_apps: >-
         ${{ inputs.deploy_application
           && '{"publisher_function_app_name": "app-Publisher", "subscriber_function_app_name": "app-Subscriber"}'

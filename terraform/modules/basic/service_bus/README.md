@@ -55,6 +55,7 @@ module "service_bus" {
 | local\_auth\_enabled | Allow SAS (connection string) authentication. Set to false to force Entra ID / managed identity. | `bool` | `true` | no |
 | log\_analytics\_workspace\_id | Specifies the ID of a Log Analytics Workspace where diagnostics data should be sent. | `string` | `null` | no |
 | minimum\_tls\_version | Minimum TLS version: 1.2 or 1.3. | `string` | `"1.2"` | no |
+| network\_rule\_set | Namespace firewall: allowed IP ranges and subnets. Null leaves the namespace open to all networks. | <pre>object({<br/>    default_action           = optional(string, "Deny")<br/>    trusted_services_allowed = optional(bool, true)<br/>    ip_rules                 = optional(list(string), [])<br/>    subnet_ids               = optional(list(string), []) // subnets with the Microsoft.ServiceBus service endpoint (Premium only)<br/>  })</pre> | `null` | no |
 | premium\_messaging\_partitions | Number of messaging partitions for the Premium SKU (1, 2 or 4). Ignored for other SKUs. | `number` | `1` | no |
 | public\_network\_access\_enabled | Whether the namespace is reachable over the public network. | `bool` | `true` | no |
 | sku | SKU of the Service Bus namespace: Basic, Standard or Premium. Topics need Standard or Premium. | `string` | `"Standard"` | no |

@@ -1,6 +1,6 @@
 ---
 name: azure-terraform-module
-description: Create or update Azure Terraform modules (basic and composite) with azurerm 5.x, shared/workload/application layers, plan-time-safe count and for_each, terraform-docs and mocked terraform tests.
+description: Create or update Azure Terraform modules (basic, composite and networking) with azurerm 5.x, shared/workload/application layers, plan-time-safe count and for_each, terraform-docs and mocked terraform tests.
 ---
 
 # Azure Terraform modules (azure-integration-platform)
@@ -13,6 +13,7 @@ Use this when adding or changing a module under `terraform/modules/`, or an exam
 | ---- | ------ | ---- |
 | **basic** | `terraform/modules/basic/<name>` | One Azure resource (plus its diagnostic setting, locks or tightly bound child resources). No `module` blocks. |
 | **composite** | `terraform/modules/composite/<name>` | Combines basic modules (and other composites) into a stack or a layer. Contains wiring and role assignments, little raw resource code. |
+| **networking** | `terraform/modules/networking/<name>` | A composite that builds network: VNet, subnets, NSGs, routes, private DNS, peering, from the basic modules in `terraform/modules/basic/network`. Follow section 4 as well. |
 
 Composites follow three layers. Put new functionality in the layer that owns it:
 
@@ -68,7 +69,33 @@ Add `azuread` (`>= 3.0, < 4.0`), `azapi` (`>= 2.0, < 3.0`), `random` or `local` 
 * Breaking input changes go in `CHANGELOG.md` under the new version, with the upgrade step.
 * The repo is public: never put client names, IP ranges, tenant, subscription or group IDs in modules, examples or docs.
 
-## 4. Check the azurerm schema before writing arguments
+## 4. Networking rules
+
+Read `docs/networking.md` before touching network modules or the network inputs of the composites.
+
+* **Two ways to lock services to a VNet.** Option A: service endpoints on the subnet *and* the subnet in each
+  service firewall (cheap, no DNS). Option B: private endpoints in their own subnet, public access off, a
+  `privatelink.*` zone per service with a DNS zone group and VNet links (private IPs, more cost). Support both
+  through inputs (`network_rule_set`, `network_rules`, `private_endpoint = { subnet_id, private_dns_zone_ids, ... }`),
+  never by forking a module.
+* **VNet integration:** one App Service plan per integration subnet, delegated to `Microsoft.Web/serverFarms`,
+  `/26` or larger, `vnet_route_all_enabled = true`. Gate it with a bool (`vnet_integration_enabled`), not with
+  `subnet_id != null`.
+* **Service Bus needs Premium** for VNet rules and private endpoints: add a `check` on the static SKU input.
+* **The deployer is outside the network.** A hosted runner gets 403 from any data plane behind a firewall:
+  * set `features { storage { data_plane_available = false } }` in the root module,
+  * create storage tables (and queues/containers) through Azure Resource Manager with `azapi_resource`
+    (`Microsoft.Storage/storageAccounts/tableServices/tables`), not `azurerm_storage_table`,
+  * anything Terraform must write into a data plane (Key Vault secrets) needs a reachable vault or an agent
+    inside the network (self-hosted runner or Managed DevOps Pool).
+* **Subnets come from one map** with static keys (`subnets = { app = {...}, private-endpoints = {...} }`), so
+  NSGs, delegations and route associations use plan-time known `for_each`.
+* **Peering is two resources.** Spoke to hub with the spoke; hub to spoke only behind a flag
+  (`create_reverse_peering`) because it needs write access to the hub.
+* Test every network mode in the example's `tests/plan.tftest.hcl` (one `run` per mode) and live on a real
+  subscription before porting.
+
+## 5. Check the azurerm schema before writing arguments
 
 azurerm 5.x removed many deprecated arguments, for example:
 
@@ -79,7 +106,7 @@ azurerm 5.x removed many deprecated arguments, for example:
 
 Read the resource page in `hashicorp/terraform-provider-azurerm` (`website/docs/r/<resource>.html.markdown`) and the 5.0 upgrade guide (`website/docs/guides/5.0-upgrade-guide.html.markdown`) instead of relying on memory.
 
-## 5. Docs, example and tests
+## 6. Docs, example and tests
 
 1. Write the README header by hand: title, description, a `## Usage` block with `source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/<kind>/<name>?ref=main"`, then the markers:
    ```
@@ -91,6 +118,6 @@ Read the resource page in `hashicorp/terraform-provider-azurerm` (`website/docs/
 4. For composites, wire the module into `terraform/examples/integration_platform` and extend `tests/plan.tftest.hcl`. It plans against `mock_provider "azurerm"`, so no Azure credentials are needed, and it catches unknown-at-plan `count`/`for_each`. Assert on names and SKUs.
 5. Run `./scripts/validate.sh`: `fmt -check`, then `init -backend=false` + `validate` per module, then `terraform test`. CI (`.github/workflows/terraform.yml`) runs the same checks plus a terraform-docs drift check.
 
-## 6. Pull request
+## 7. Pull request
 
 Open the PR from a branch, never on main. List the breaking changes, and the validation you ran.

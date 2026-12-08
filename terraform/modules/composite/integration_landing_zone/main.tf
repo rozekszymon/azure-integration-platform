@@ -44,6 +44,13 @@ locals {
   } : {}
 }
 
+check "service_bus_network" {
+  assert {
+    condition     = var.service_bus_sku == "Premium" || (var.private_endpoint == null && try(length(var.service_bus_network_rule_set.subnet_ids), 0) == 0)
+    error_message = "Service Bus private endpoints and virtual network rules need service_bus_sku = \"Premium\"."
+  }
+}
+
 check "resource_group_name" {
   assert {
     condition     = var.create_resource_group || var.resource_group_name != null
@@ -94,16 +101,18 @@ module "key_vault" {
 module "service_bus" {
   source = "../service_bus_messaging"
 
-  name                       = local.names.service_bus
-  location                   = var.location
-  resource_group_name        = local.resource_group_name
-  sku                        = var.service_bus_sku
-  local_auth_enabled         = var.service_bus_local_auth_enabled
-  queues                     = var.service_bus_queues
-  topics                     = var.service_bus_topics
-  log_analytics_workspace_id = module.monitoring.log_analytics_workspace_id
-  diagnostics_enabled        = true
-  tags                       = local.tags
+  name                          = local.names.service_bus
+  location                      = var.location
+  resource_group_name           = local.resource_group_name
+  sku                           = var.service_bus_sku
+  local_auth_enabled            = var.service_bus_local_auth_enabled
+  public_network_access_enabled = var.service_bus_public_network_access_enabled
+  network_rule_set              = var.service_bus_network_rule_set
+  queues                        = var.service_bus_queues
+  topics                        = var.service_bus_topics
+  log_analytics_workspace_id    = module.monitoring.log_analytics_workspace_id
+  diagnostics_enabled           = true
+  tags                          = local.tags
 }
 
 module "workload_identity" {
@@ -124,4 +133,39 @@ resource "azurerm_role_assignment" "workload_identity" {
   principal_id                     = module.workload_identity[0].principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
+}
+
+// MARK: private endpoints
+
+locals {
+  private_endpoints = var.private_endpoint == null ? {} : merge(
+    var.private_endpoint.key_vault ? {
+      vault = {
+        name        = "pe-${local.names.key_vault}-vault"
+        resource_id = module.key_vault.id
+        zone_key    = "key_vault"
+      }
+    } : {},
+    var.private_endpoint.service_bus ? {
+      namespace = {
+        name        = "pe-${local.names.service_bus}-namespace"
+        resource_id = module.service_bus.namespace_id
+        zone_key    = "service_bus"
+      }
+    } : {},
+  )
+}
+
+module "private_endpoint" {
+  source   = "../../basic/network/private_endpoint"
+  for_each = local.private_endpoints
+
+  name                 = each.value.name
+  location             = var.location
+  resource_group_name  = local.resource_group_name
+  subnet_id            = var.private_endpoint.subnet_id
+  target_resource_id   = each.value.resource_id
+  subresource_name     = each.key
+  private_dns_zone_ids = contains(keys(var.private_endpoint.private_dns_zone_ids), each.value.zone_key) ? [var.private_endpoint.private_dns_zone_ids[each.value.zone_key]] : []
+  tags                 = local.tags
 }

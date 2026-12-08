@@ -35,3 +35,8 @@ output "subscriber_function_app_name" {
 output "subscriber_resource_group_name" {
   value = module.subscriber.resource_group_name
 }
+
+output "virtual_network_id" {
+  description = "ID of the integration virtual network, or null when network_mode is public."
+  value       = local.networked ? module.network[0].virtual_network_id : null
+}
