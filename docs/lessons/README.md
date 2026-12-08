@@ -36,6 +36,16 @@ where the repository applies it.
 | Pay for explicit settlement with consumer concurrency, not by going back to auto-complete. | `CompleteMessageAsync` adds one round trip per message: with one Basic instance the drain of 10,000 orders went from 26 to 22 messages per second (p95 333 s to 398 s). | `src/Subscriber/ProcessOrder.cs`, `host.json` |
 | Make a load script verify every call: HTTP status, the `sent` count, unique MessageIds and the dead-letter count. | The first 10,000-order run reported success while 3 of 10 calls had failed and 3,000 orders were never sent. | `tools/loadtest/servicebus-load.sh` |
 
+## Networking
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Create storage tables through Azure Resource Manager (`azapi_resource` on `tableServices/tables`) when the storage firewall admits only the app subnet. | With `network_mode = service_endpoints` a GitHub-hosted runner got `403 Forbidden` from `azurerm_storage_table` on two runs in a row; the same table through `azapi_resource` applied on the first try, without opening the firewall. | `function_app_stack` |
+| Set `features { storage { data_plane_available = false } }` in every root module that locks storage to a network. | Refreshing a storage account otherwise calls its data plane, which the firewall rejects for a deployer outside the network. | `terraform/examples/integration_platform/versions.tf` |
+| Pass per-run switches such as `network_mode` as a JSON input (`tf_vars`), and write JSON secrets from a file or stdin, not as a PowerShell argument. | Windows PowerShell 5.1 strips the quotes from a JSON argument to a native command, so `TF_VARS_JSON` arrived invalid and the first plan failed. | `terraform-deploy.yml`, [setup guide](../setup/README.md) |
+| Turn on Always On for function apps with Service Bus triggers on a dedicated (Basic or Standard) plan. | In the live test the subscriber on B1 with Always On off went idle and did not wake for new messages: 100 orders waited about 2 minutes until an HTTP call woke the host, then drained in seconds (p95 about 400 s instead of seconds). | `function_app_stack` input `always_on` |
+| Put the pipeline agent inside the network before you lock down a data plane that Terraform writes to. | Terraform writes Key Vault secrets through the Key Vault data plane; a hosted runner can't reach a vault that only accepts a private endpoint. | [networking guide](../networking.md) |
+
 ## Terraform
 
 | Rule | Why | Where |

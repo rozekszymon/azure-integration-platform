@@ -66,3 +66,8 @@ output "workload_identity" {
     principal_id = module.workload_identity[0].principal_id
   } : null
 }
+
+output "private_endpoint_ip_addresses" {
+  description = "Sub-resource (vault, namespace) => private IP address of its private endpoint."
+  value       = { for key, endpoint in module.private_endpoint : key => endpoint.private_ip_address }
+}

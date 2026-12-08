@@ -179,10 +179,17 @@ variable "key_vault" {
 
 variable "dedicated_key_vault" {
   type = object({
-    name                       = string
-    purge_protection_enabled   = optional(bool, false)
-    soft_delete_retention_days = optional(number, 7)
-    secret_officers            = optional(list(string), []) // e.g. the dev team group, gets "Key Vault Secrets Officer"
+    name                          = string
+    purge_protection_enabled      = optional(bool, false)
+    soft_delete_retention_days    = optional(number, 7)
+    secret_officers               = optional(list(string), []) // e.g. the dev team group, gets "Key Vault Secrets Officer"
+    public_network_access_enabled = optional(bool, true)
+    network_acls = optional(object({
+      bypass                     = optional(string, "AzureServices")
+      default_action             = optional(string, "Deny")
+      ip_rules                   = optional(list(string), [])
+      virtual_network_subnet_ids = optional(list(string), [])
+    }))
   })
   description = "Create a Key Vault (RBAC) for this app only. The app gets Secrets User, the deployer and secret_officers get Secrets Officer."
   default     = null
@@ -215,5 +222,40 @@ variable "service_bus" {
     })), {}) // subscriptions the app owns on existing topics: Data Receiver on each subscription
   })
   description = "Shared Service Bus the app uses with its managed identity. Creates the app's own topic subscriptions and least-privilege role assignments, and sets ServiceBusConnection__fullyQualifiedNamespace. Null skips it."
+  default     = null
+}
+
+variable "public_network_access_enabled" {
+  type        = bool
+  description = "Allow inbound public access to the Function App. With false, only the private endpoint (and the SCM site through it) is reachable, so deployments need a self-hosted agent in the network."
+  default     = true
+}
+
+variable "storage_public_network_access" {
+  type        = string
+  description = "Public network access of the app's storage account: Enabled or Disabled. Keep Enabled with storage_network_rules for the service endpoint setup."
+  default     = "Enabled"
+}
+
+variable "storage_network_rules" {
+  type = object({
+    default_action             = optional(string, "Deny")
+    bypass                     = optional(list(string), ["AzureServices"])
+    ip_rules                   = optional(list(string), [])
+    virtual_network_subnet_ids = optional(list(string), []) // e.g. the integration subnet with the Microsoft.Storage service endpoint
+  })
+  description = "Storage firewall. Lock the storage to the integration subnet (service endpoints) or deny all and use private_endpoint. Null leaves it open."
+  default     = null
+}
+
+variable "private_endpoint" {
+  type = object({
+    subnet_id            = string
+    private_dns_zone_ids = optional(map(string), {}) // service key => zone ID: sites, blob, queue, table, key_vault (integration_network output)
+    function_app         = optional(bool, true)      // inbound to the app (sites)
+    storage              = optional(list(string), ["blob", "queue", "table"])
+    key_vault            = optional(bool, true) // only for dedicated_key_vault
+  })
+  description = "Private endpoints for the app (sites), its storage sub-resources and its dedicated Key Vault in subnet_id, with DNS records in the matching zones. Outbound traffic still needs integration_subnet_id. Null creates none."
   default     = null
 }

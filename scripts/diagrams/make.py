@@ -24,6 +24,15 @@ ICONS = {
     'entra': AZ + 'identity/Azure_Active_Directory.svg',
     'resource_group': AZ + 'general/Resource_Groups.svg',
     'subscription': AZ + 'general/Subscriptions.svg',
+    'vnet': AZ + 'networking/Virtual_Networks.svg',
+    'subnet': AZ + 'networking/Subnet.svg',
+    'nsg': AZ + 'networking/Network_Security_Groups.svg',
+    'route_table': AZ + 'networking/Route_Tables.svg',
+    'firewall': AZ + 'networking/Firewalls.svg',
+    'vpn_gateway': AZ + 'networking/Virtual_Network_Gateways.svg',
+    'dns_resolver': AZ + 'networking/DNS_Private_Resolver.svg',
+    'dns_zone': AZ + 'networking/DNS_Zones.svg',
+    'private_endpoint': AZ + 'networking/Private_Endpoint.svg',
     'terraform': 'data:image/svg+xml,' + TERRAFORM,
     'github': 'data:image/svg+xml,' + GITHUB,
 }
@@ -39,9 +48,10 @@ class Diagram:
         self.n += 1
         return f'c{self.n}'
 
-    def icon(self, key, x, y, label, size=48, parent='1', right=False, top=False):
+    def icon(self, key, x, y, label, size=48, parent='1', right=False, top=False, left=False):
         i = self._id()
         pos = ('labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;' if right
+               else 'labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;' if left
                else 'align=center;verticalLabelPosition=top;verticalAlign=bottom;' if top
                else 'align=center;verticalLabelPosition=bottom;verticalAlign=top;')
         style = f'image;aspect=fixed;html=1;points=[];{pos}image={ICONS[key]};{FONT}'
@@ -193,8 +203,92 @@ def identity_setup():
     return d
 
 
+def _network_frame(d, title, subtitle):
+    d.text(20, 10, 1180, 30, title, size=16, bold=True)
+    d.text(20, 38, 1180, 22, subtitle, size=12, color='#6B7280')
+
+    d.box(20, 70, 210, 440, 'hub (optional, owned by the platform team)', fill='#F9FAFB', stroke='#9CA3AF',
+          dashed=True, align='left', valign='top', bold=True, size=11)
+    hub = d.icon('vnet', 101, 110, 'Hub VNet', 48)
+    d.icon('firewall', 101, 210, 'Azure Firewall<br>(or NVA)', 48)
+    d.icon('vpn_gateway', 101, 310, 'VPN / ExpressRoute<br>gateway', 48)
+    d.icon('dns_resolver', 101, 410, 'DNS Private Resolver', 48)
+
+    spoke = d.box(270, 70, 600, 440, 'spoke VNet: integration_network', fill='#EFF6FF', stroke='#93C5FD',
+                  align='left', valign='top', bold=True)
+    d.icon('vnet', 820, 78, '', 36)
+    d.edge(hub, spoke, 'peering', exit=(1, 0.5), entry=(0, 0.145))
+    return hub, spoke
+
+
+def network_service_endpoints():
+    d = Diagram('integration-network-service-endpoints')
+    _network_frame(d, 'Integration network, option A: VNet integration + service endpoints',
+                   'network_mode = "service_endpoints": the services keep a public endpoint, but their firewalls only let the app subnet in')
+
+    d.box(290, 130, 400, 250, 'snet-app  /26<br>delegation Microsoft.Web/serverFarms', fill='#FFFFFF', stroke='#60A5FA',
+          align='left', valign='top', size=11)
+    d.icon('nsg', 640, 140, '', 32)
+    d.icon('plan', 320, 220, 'App Service plan', 44)
+    pub = d.icon('function', 470, 190, 'Publisher', 44)
+    sub = d.icon('function', 470, 290, 'Subscriber', 44)
+    d.box(560, 400, 290, 95, '<b>Service endpoints on snet-app</b><br>Microsoft.ServiceBus, Microsoft.Storage, Microsoft.KeyVault.'
+          ' Traffic keeps its private source address on the Azure backbone.',
+          fill='#FFFFFF', stroke='#D1D5DB', align='left', valign='top', size=11)
+    d.icon('route_table', 300, 420, 'optional route table<br>0.0.0.0/0 to the hub firewall', 36, right=True)
+
+    d.box(910, 70, 290, 440, 'PaaS (public endpoint + firewall)', fill='#FFF7ED', stroke='#FDBA74',
+          align='left', valign='top', bold=True)
+    sb = d.icon('service_bus', 940, 130, 'Service Bus Premium<br>default Deny, allow snet-app', 48, right=True)
+    kv = d.icon('key_vault', 940, 230, 'Key Vault<br>default Deny, allow snet-app', 48, right=True)
+    st = d.icon('storage', 940, 330, 'Storage (per app)<br>default Deny, allow snet-app', 48, right=True)
+    d.edge(pub, sb, 'service endpoint', color='#2563EB', exit=(1, 0.5), entry=(0, 0.3))
+    d.edge(pub, kv, '', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(sub, st, '', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(sub, sb, '', color='#2563EB', exit=(1, 0.3), entry=(0, 0.7))
+    return d
+
+
+def network_private_endpoints():
+    d = Diagram('integration-network-private-endpoints')
+    _network_frame(d, 'Integration network, option B: VNet integration + private endpoints + private DNS',
+                   'network_mode = "private_endpoints": services get a private IP in the spoke and public access is turned off')
+
+    d.box(290, 130, 250, 260, 'snet-app  /26<br>delegation Microsoft.Web/serverFarms', fill='#FFFFFF', stroke='#60A5FA',
+          align='left', valign='top', size=11)
+    d.icon('nsg', 490, 140, '', 32)
+    d.icon('plan', 310, 220, 'App Service plan', 44)
+    pub = d.icon('function', 430, 190, 'Publisher', 44)
+    d.icon('function', 430, 290, 'Subscriber', 44)
+
+    pes = d.box(580, 130, 270, 260, 'snet-private-endpoints  /26', fill='#FFFFFF', stroke='#60A5FA',
+                align='left', valign='top', size=11)
+    d.icon('nsg', 800, 140, '', 32)
+    pe_sb = d.icon('private_endpoint', 780, 180, 'namespace', 36, left=True)
+    pe_kv = d.icon('private_endpoint', 780, 240, 'vault', 36, left=True)
+    pe_st = d.icon('private_endpoint', 780, 300, 'blob / queue / table', 36, left=True)
+    pe_fn = d.icon('private_endpoint', 780, 360, 'sites (app inbound)', 36, left=True)
+    d.icon('route_table', 300, 420, 'optional route table<br>0.0.0.0/0 to the hub firewall', 36, right=True)
+    d.icon('dns_zone', 580, 420, 'Private DNS zones privatelink.*<br>linked to the spoke (and hub),<br>A records from each endpoint', 40, right=True)
+
+    d.box(910, 70, 290, 440, 'PaaS (public access off)', fill='#FFF7ED', stroke='#FDBA74',
+          align='left', valign='top', bold=True)
+    sb = d.icon('service_bus', 940, 176, 'Service Bus Premium', 44, right=True)
+    kv = d.icon('key_vault', 940, 236, 'Key Vault', 44, right=True)
+    st = d.icon('storage', 940, 296, 'Storage (per app)', 44, right=True)
+    fn = d.icon('function', 940, 356, 'Function Apps', 44, right=True)
+
+    d.edge(pub, pes, 'VNet integration<br>route all', color='#2563EB', exit=(1, 0.5), entry=(0, 0.35))
+    d.edge(pe_sb, sb, 'Private Link', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(pe_kv, kv, '', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(pe_st, st, '', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(pe_fn, fn, '', color='#2563EB', exit=(1, 0.5), entry=(0, 0.5))
+    return d
+
+
 if __name__ == '__main__':
     out = sys.argv[1]
-    for d in (pipelines_flow(), integration_platform(), identity_setup()):
+    for d in (pipelines_flow(), integration_platform(), identity_setup(), network_service_endpoints(),
+              network_private_endpoints()):
         open(f'{out}/{d.name}.drawio', 'w').write(d.xml())
         print(d.name)

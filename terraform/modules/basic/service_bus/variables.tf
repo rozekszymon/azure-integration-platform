@@ -92,3 +92,14 @@ variable "diagnostics_enabled" {
   description = "Send diagnostics to log_analytics_workspace_id. Set to true when the workspace is created in the same apply (otherwise count cannot be known at plan time). Null means: enabled when log_analytics_workspace_id is set."
   default     = null
 }
+
+variable "network_rule_set" {
+  type = object({
+    default_action           = optional(string, "Deny")
+    trusted_services_allowed = optional(bool, true)
+    ip_rules                 = optional(list(string), [])
+    subnet_ids               = optional(list(string), []) // subnets with the Microsoft.ServiceBus service endpoint (Premium only)
+  })
+  description = "Namespace firewall: allowed IP ranges and subnets. Null leaves the namespace open to all networks."
+  default     = null
+}

@@ -13,6 +13,7 @@
 #   TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER
 # Optional secret in "<environment>-plan":
 #   TF_VARS_JSON  e.g. {"external_api_client_secret": "..."}, exported as TF_VAR_* for plan
+# Non-secret per-run variables come from the tf_vars input instead (e.g. a feature switch).
 name: terraform-deploy
 
 on:
@@ -38,6 +39,12 @@ on:
         description: Apply the plan after approval. False gives a plan-only run (pull requests, ProvisionInfra off).
         type: boolean
         default: true
+      tf_vars:
+        description: >-
+          Optional JSON object of non-secret Terraform variables for this run, e.g. {"network_mode": "private_endpoints"}.
+          Exported as TF_VAR_<key>; they override the var file. Secrets go in TF_VARS_JSON.
+        type: string
+        default: ""
       function_apps:
         description: >-
           Optional JSON map of terraform output name -> artifact name, e.g.
@@ -118,6 +125,12 @@ jobs:
           jq -r 'to_entries[] | .value | tostring' <<<"$TF_VARS_JSON" | while IFS= read -r v; do echo "::add-mask::$v"; done
           delimiter="TFVAR_$(openssl rand -hex 8)"
           jq -r --arg d "$delimiter" 'to_entries[] | "TF_VAR_\(.key)<<\($d)\n\(.value | tostring)\n\($d)"' <<<"$TF_VARS_JSON" >> "$GITHUB_ENV"
+
+      - name: Export run variables
+        if: inputs.tf_vars != ''
+        env:
+          TF_VARS: ${{ inputs.tf_vars }}
+        run: jq -r 'to_entries[] | "TF_VAR_\(.key)=\(.value | tostring)"' <<<"$TF_VARS" >> "$GITHUB_ENV"
 
       - name: terraform plan
         id: plan

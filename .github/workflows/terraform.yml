@@ -42,7 +42,7 @@ jobs:
       - run: terraform -chdir="${{ matrix.dir }}" init -backend=false -input=false
       - run: terraform -chdir="${{ matrix.dir }}" validate
       - name: terraform test (mocked providers, no Azure credentials)
-        if: startsWith(matrix.dir, 'terraform/examples/')
+        if: hashFiles(format('{0}/tests/*.tftest.hcl', matrix.dir)) != ''
         run: terraform -chdir="${{ matrix.dir }}" test
 
   docs:

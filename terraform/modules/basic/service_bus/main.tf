@@ -10,6 +10,27 @@ resource "azurerm_servicebus_namespace" "service_bus" {
   public_network_access_enabled = var.public_network_access_enabled
   tags                          = var.tags
 
+  // IP and virtual network rules. Virtual network (service endpoint) rules need the Premium SKU.
+  dynamic "network_rule_set" {
+    for_each = var.network_rule_set == null ? [] : [var.network_rule_set]
+
+    content {
+      default_action                = network_rule_set.value.default_action
+      public_network_access_enabled = var.public_network_access_enabled
+      trusted_services_allowed      = network_rule_set.value.trusted_services_allowed
+      ip_rules                      = network_rule_set.value.ip_rules
+
+      dynamic "network_rules" {
+        for_each = network_rule_set.value.subnet_ids
+
+        content {
+          subnet_id                            = network_rules.value
+          ignore_missing_vnet_service_endpoint = false
+        }
+      }
+    }
+  }
+
   dynamic "identity" {
     for_each = var.identity_type == null ? [] : [1]
 
