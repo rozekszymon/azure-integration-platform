@@ -99,6 +99,17 @@ What changes per mode:
   answers 403 to a hosted runner when `azurerm_storage_table` checks for the table. `function_app_stack` creates
   its tables with `azapi_resource` (`Microsoft.Storage/storageAccounts/tableServices/tables`), which stays on
   Azure Resource Manager, so the pipeline still owns the tables and the firewall stays closed.
+- **Production path: run the pipeline agent inside the network.** Hosted GitHub runners and Microsoft-hosted
+  Azure DevOps agents reach Azure over the internet, so they only work while every data plane they touch stays
+  reachable or is created through Azure Resource Manager. Plan network access for the deployer up front: for
+  production use a VNet-integrated agent pool, either a self-hosted runner/agent in a subnet or
+  [Managed DevOps Pools](https://learn.microsoft.com/azure/devops/managed-devops-pools/configure-networking)
+  injected into your VNet, and keep public access off. Opening the firewall to runner IPs trades security for
+  convenience and is not used here.
+- **Keep Always On for apps on a Dedicated plan.** An idle host on a Basic, Standard or Premium v3 plan does not
+  wake up for Service Bus messages. `function_app_stack` turns `always_on` on by default for Dedicated plans and
+  off for Consumption and Elastic Premium
+  ([Always On](https://learn.microsoft.com/azure/azure-functions/dedicated-plan#always-on)).
 - **Peering is two resources.** Spoke to hub lives with the spoke; hub to spoke needs write access to the hub
   (`hub.create_reverse_peering` in the same subscription, or the hub owner adds it).
 

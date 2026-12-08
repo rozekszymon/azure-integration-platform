@@ -143,12 +143,13 @@ module "workload" {
 module "publisher" {
   source = "../../modules/composite/function_app_stack"
 
-  location                 = var.location
-  create_resource_group    = true
-  resource_group_name      = module.publisher_names.application.resource_group
-  function_app_name        = module.publisher_names.application.function_app
-  storage_account_name     = module.publisher_names.application.storage_account
-  existing_service_plan_id = module.workload.service_plan_id
+  location                  = var.location
+  create_resource_group     = true
+  resource_group_name       = module.publisher_names.application.resource_group
+  function_app_name         = module.publisher_names.application.function_app
+  storage_account_name      = module.publisher_names.application.storage_account
+  existing_service_plan_id  = module.workload.service_plan_id
+  existing_service_plan_sku = module.workload.sku_name
 
   integration_subnet_id    = local.app_subnet_id
   vnet_integration_enabled = local.networked
@@ -178,14 +179,15 @@ module "publisher" {
 module "subscriber" {
   source = "../../modules/composite/function_app_stack"
 
-  location                 = var.location
-  create_resource_group    = true
-  resource_group_name      = module.subscriber_names.application.resource_group
-  function_app_name        = module.subscriber_names.application.function_app
-  storage_account_name     = module.subscriber_names.application.storage_account
-  existing_service_plan_id = module.workload.service_plan_id
-  storage_tables           = ["processedorders"]
-  extra_storage_roles      = ["Storage Table Data Contributor"]
+  location                  = var.location
+  create_resource_group     = true
+  resource_group_name       = module.subscriber_names.application.resource_group
+  function_app_name         = module.subscriber_names.application.function_app
+  storage_account_name      = module.subscriber_names.application.storage_account
+  existing_service_plan_id  = module.workload.service_plan_id
+  existing_service_plan_sku = module.workload.sku_name
+  storage_tables            = ["processedorders"]
+  extra_storage_roles       = ["Storage Table Data Contributor"]
 
   integration_subnet_id    = local.app_subnet_id
   vnet_integration_enabled = local.networked

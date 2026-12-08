@@ -9,6 +9,11 @@
 // even when the IDs inside are only known after apply.
 
 locals {
+  // Always On keeps the host loaded on Dedicated plans; Consumption and Elastic Premium scale on their own.
+  plan_sku         = var.service_plan_name != null ? var.service_plan_sku : var.existing_service_plan_sku
+  plan_scales_self = local.plan_sku == null ? false : (upper(local.plan_sku) == "Y1" || startswith(upper(local.plan_sku), "EP"))
+  always_on        = var.always_on != null ? var.always_on : !local.plan_scales_self
+
   resource_group_name = var.create_resource_group ? module.resource_group[0].name : var.resource_group_name
   service_plan_id     = var.service_plan_name != null ? module.service_plan[0].id : var.existing_service_plan_id
 
@@ -161,7 +166,7 @@ module "function_app" {
   application_stack                      = var.application_stack
   application_insights_connection_string = local.application_insights_connection_string
   app_settings                           = local.app_settings
-  always_on                              = var.always_on
+  always_on                              = local.always_on
   use_managed_identity                   = true
   user_assigned_identity_ids             = var.user_assigned_identity_ids
   integration_subnet_id                  = var.integration_subnet_id

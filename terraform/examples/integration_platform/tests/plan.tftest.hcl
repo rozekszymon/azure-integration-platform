@@ -37,6 +37,11 @@ run "plan_dev" {
   }
 
   assert {
+    condition     = module.publisher.always_on && module.subscriber.always_on
+    error_message = "Apps on a Dedicated plan need Always On, or the Service Bus trigger never wakes an idle host."
+  }
+
+  assert {
     condition     = length(module.subscriber.service_bus_subscription_ids) == 1
     error_message = "The subscriber should own one subscription."
   }

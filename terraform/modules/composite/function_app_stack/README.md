@@ -97,7 +97,7 @@ module "function_app_stack" {
 | location | Azure region. | `string` | n/a | yes |
 | resource\_group\_name | Resource group of the application. Created when create\_resource\_group is true. | `string` | n/a | yes |
 | storage\_account\_name | Name of the backend storage account (3-24 lowercase letters and digits, globally unique). | `string` | n/a | yes |
-| always\_on | Keep the app loaded. Not supported on the Consumption plan. | `bool` | `false` | no |
+| always\_on | Keep the app loaded. Null turns it on for Dedicated plans (B, S, P SKUs) and off for Consumption (Y1) and Elastic Premium (EP*), which scale on their own. On a Dedicated plan without Always On the host goes idle and non-HTTP triggers such as Service Bus do not wake it. | `bool` | `null` | no |
 | app\_settings | Extra app settings. They override the settings this module adds. | `map(string)` | `{}` | no |
 | application\_insights\_connection\_string | Application Insights connection string (e.g. from the monitoring composite). | `string` | `null` | no |
 | application\_insights\_name | Create a dedicated Application Insights with this name on log\_analytics\_workspace\_id. Null uses application\_insights\_connection\_string instead. | `string` | `null` | no |
@@ -106,6 +106,7 @@ module "function_app_stack" {
 | dedicated\_key\_vault | Create a Key Vault (RBAC) for this app only. The app gets Secrets User, the deployer and secret\_officers get Secrets Officer. | <pre>object({<br/>    name                          = string<br/>    purge_protection_enabled      = optional(bool, false)<br/>    soft_delete_retention_days    = optional(number, 7)<br/>    secret_officers               = optional(list(string), []) // e.g. the dev team group, gets "Key Vault Secrets Officer"<br/>    public_network_access_enabled = optional(bool, true)<br/>    network_acls = optional(object({<br/>      bypass                     = optional(string, "AzureServices")<br/>      default_action             = optional(string, "Deny")<br/>      ip_rules                   = optional(list(string), [])<br/>      virtual_network_subnet_ids = optional(list(string), [])<br/>    }))<br/>  })</pre> | `null` | no |
 | diagnostics\_enabled | Set to true when log\_analytics\_workspace\_id comes from a resource created in the same apply. Null means: enabled when the ID is set. | `bool` | `null` | no |
 | existing\_service\_plan\_id | ID of an existing plan (e.g. workload\_base output). Used when service\_plan\_name is null. | `string` | `null` | no |
+| existing\_service\_plan\_sku | SKU of existing\_service\_plan\_id (e.g. workload\_base sku\_name), used to pick the always\_on default. Null assumes a Dedicated plan. | `string` | `null` | no |
 | extra\_storage\_roles | Extra roles for the app on its storage account, e.g. ["Storage Table Data Contributor"]. | `list(string)` | `[]` | no |
 | integration\_subnet\_id | Subnet for regional VNet integration. Also routes all outbound traffic through the VNet. | `string` | `null` | no |
 | ip\_restrictions | Inbound access restrictions. | <pre>list(object({<br/>    ip_address                = optional(string),<br/>    service_tag               = optional(string),<br/>    virtual_network_subnet_id = optional(string),<br/>    name                      = optional(string),<br/>    priority                  = optional(number),<br/>    action                    = optional(string),<br/>    headers = optional(list(object({<br/>      x_azure_fdid      = optional(list(string)),<br/>      x_fd_health_probe = optional(list(string)),<br/>      x_forwarded_for   = optional(list(string)),<br/>      x_forwarded_host  = optional(list(string))<br/>    })))<br/>  }))</pre> | `[]` | no |
@@ -131,6 +132,7 @@ module "function_app_stack" {
 
 | Name | Description |
 | ---- | ----------- |
+| always\_on | Whether Always On is enabled on the Function App. |
 | application\_insights\_connection\_string | n/a |
 | default\_hostname | n/a |
 | function\_app\_id | n/a |
