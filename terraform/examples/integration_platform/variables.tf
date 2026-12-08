@@ -69,3 +69,9 @@ variable "network_address_space" {
   description = "Address space of the integration virtual network (a /22 gives room for 16 /26 subnets)."
   default     = "10.20.0.0/22"
 }
+
+variable "non_production_plan_sku" {
+  type        = string
+  description = "App Service plan SKU outside production. Both function apps share this plan; B1 (one vCPU) is too slow to restart two .NET apps during a deploy, so the example uses B2."
+  default     = "B2"
+}

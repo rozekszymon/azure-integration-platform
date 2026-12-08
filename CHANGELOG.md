@@ -4,6 +4,16 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Pipelines open the data-plane firewalls to the runner's IP only for the apply: `pipelines/scripts/deployer-firewall.sh
+  open|close` reads the example output `deployer_firewalls` (storage accounts and Key Vault), adds the runner's
+  public IP before `terraform apply` and removes it afterwards, also when the apply fails. GitHub Actions:
+  `terraform-deploy` input `open_data_plane_firewalls` (on in `deploy-example` for non-public modes). Azure DevOps:
+  `OpenDataPlaneFirewalls`, plus `NetworkMode` and a `TfVars` object for non-secret run variables. Tested live in
+  Azure DevOps: opened and closed on three resources, 0 IP rules left.
+- `function_app_stack` sets `WEBSITE_RUN_FROM_PACKAGE`, `WEBSITES_ENABLE_APP_SERVICE_STORAGE` and
+  `WEBSITE_ENABLE_SYNC_UPDATE_SITE` itself on non-Consumption plans, plus `WEBSITES_CONTAINER_START_TIME_LIMIT=600`,
+  so the deploy task changes no setting and does not restart the app mid deploy.
+- Example: `non_production_plan_sku`, default `B2` (was B1): two .NET apps on one B1 plan failed deploys.
 - `function_app_stack`: `always_on` now defaults to on for Dedicated plans (B, S, P SKUs) and off for Consumption
   (`Y1`) and Elastic Premium (`EP*`). Without it an idle host on a Dedicated plan does not wake up for Service Bus
   messages. New input `existing_service_plan_sku` and output `always_on`; set `always_on = false` to keep the old

@@ -99,6 +99,14 @@ What changes per mode:
   answers 403 to a hosted runner when `azurerm_storage_table` checks for the table. `function_app_stack` creates
   its tables with `azapi_resource` (`Microsoft.Storage/storageAccounts/tableServices/tables`), which stays on
   Azure Resource Manager, so the pipeline still owns the tables and the firewall stays closed.
+- **Hosted runners get a temporary firewall opening.** With `open_data_plane_firewalls` (GitHub, on in
+  `deploy-example` for the networked modes) or `OpenDataPlaneFirewalls` (Azure DevOps), the deploy job adds the
+  runner's public IP to every storage account and Key Vault in the root module's `deployer_firewalls` output
+  right before `terraform apply`, and removes it in a cleanup step that also runs when apply fails
+  ([`pipelines/scripts/deployer-firewall.sh`](../pipelines/scripts/deployer-firewall.sh)). The plan runs with
+  the firewalls closed, so the IP never appears as drift. Limits: it opens only firewalls that already exist
+  in the state (a firewall created in the same run stays closed, which is why tables go through Azure Resource
+  Manager), and it can't help a service whose public network access is off (private endpoints only).
 - **Production path: run the pipeline agent inside the network.** Hosted GitHub runners and Microsoft-hosted
   Azure DevOps agents reach Azure over the internet, so they only work while every data plane they touch stays
   reachable or is created through Azure Resource Manager. Plan network access for the deployer up front: for

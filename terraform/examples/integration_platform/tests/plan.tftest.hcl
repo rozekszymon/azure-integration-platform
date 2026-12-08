@@ -32,7 +32,7 @@ run "plan_dev" {
   }
 
   assert {
-    condition     = module.workload.sku_name == "B1"
+    condition     = module.workload.sku_name == "B2"
     error_message = "dev should use the non-production plan SKU."
   }
 

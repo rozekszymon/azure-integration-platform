@@ -135,6 +135,7 @@ module "workload" {
   environment         = var.environment
   resource_group_name = module.names.workload.resource_group
   service_plan_name   = module.names.workload.app_service_plan
+  non_production_sku  = var.non_production_plan_sku
   tags                = var.tags
 }
 

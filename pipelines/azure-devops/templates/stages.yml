@@ -29,6 +29,11 @@ parameters:
   - name: TfVarSecrets
     type: object
     default: []
+  # Non-secret Terraform variables for this run, e.g. { network_mode: service_endpoints }. Passed to the
+  # plan as TF_VAR_<name>; the deploy job applies the saved plan, so it does not need them.
+  - name: TfVars
+    type: object
+    default: {}
   - name: ProvisionInfra
     type: boolean
     default: true
@@ -38,6 +43,12 @@ parameters:
   - name: DeployApplicationTemplate
     type: string
     default: ""
+  # Add the agent's public IP to the firewalls in the root module's deployer_firewalls output around
+  # terraform apply and remove it again, also when apply fails. For Microsoft-hosted agents; in production
+  # prefer an agent pool inside the network (docs/networking.md).
+  - name: OpenDataPlaneFirewalls
+    type: boolean
+    default: false
   - name: TerraformVersion
     type: string
     default: "1.17.3"
@@ -74,6 +85,8 @@ stages:
                       env:
                         ${{ each secret in parameters.TfVarSecrets }}:
                           TF_VAR_${{ secret }}: $(TF_VAR_${{ secret }})
+                        ${{ each pair in parameters.TfVars }}:
+                          TF_VAR_${{ pair.key }}: ${{ pair.value }}
                       script: |
                         terraform init \
                           -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
@@ -145,6 +158,12 @@ stages:
                             -backend-config="key=${{ parameters.StateKeyPrefix }}${{ s.stage }}.tfstate" \
                             -backend-config="use_azuread_auth=true"
                           if [ "$(hasChanges)" = "true" ]; then
+                            open_firewalls="${{ parameters.OpenDataPlaneFirewalls }}"
+                            if [ "${open_firewalls,,}" = "true" ]; then
+                              firewall="$(Build.SourcesDirectory)/pipelines/scripts/deployer-firewall.sh"
+                              trap '"$firewall" close' EXIT
+                              "$firewall" open
+                            fi
                             # Applies exactly what was reviewed. Terraform refuses a stale plan.
                             terraform apply "$(Pipeline.Workspace)/tfplan_${{ s.stage }}/tfplan"
                           fi
