@@ -1,3 +1,8 @@
+output "always_on" {
+  description = "Whether Always On is enabled on the Function App."
+  value       = local.always_on
+}
+
 output "function_app_id" {
   value = module.function_app.id
 }

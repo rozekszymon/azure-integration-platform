@@ -91,8 +91,14 @@ variable "app_settings" {
 
 variable "always_on" {
   type        = bool
-  description = "Keep the app loaded. Not supported on the Consumption plan."
-  default     = false
+  description = "Keep the app loaded. Null turns it on for Dedicated plans (B, S, P SKUs) and off for Consumption (Y1) and Elastic Premium (EP*), which scale on their own. On a Dedicated plan without Always On the host goes idle and non-HTTP triggers such as Service Bus do not wake it."
+  default     = null
+}
+
+variable "existing_service_plan_sku" {
+  type        = string
+  description = "SKU of existing_service_plan_id (e.g. workload_base sku_name), used to pick the always_on default. Null assumes a Dedicated plan."
+  default     = null
 }
 
 variable "user_assigned_identity_ids" {

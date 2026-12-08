@@ -4,6 +4,13 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- `function_app_stack`: `always_on` now defaults to on for Dedicated plans (B, S, P SKUs) and off for Consumption
+  (`Y1`) and Elastic Premium (`EP*`). Without it an idle host on a Dedicated plan does not wake up for Service Bus
+  messages. New input `existing_service_plan_sku` and output `always_on`; set `always_on = false` to keep the old
+  behaviour. The example's plan test checks it.
+- `docs/networking.md`: a VNet-integrated agent pool (self-hosted or Managed DevOps Pools) is the production path
+  for deploying into a locked-down network.
+
 - `integration_network` moves to `terraform/modules/composite/networking/integration_network`, so the repository
   keeps one basic/composite split. Update the `source` path if you already use it; resource addresses don't change.
 
