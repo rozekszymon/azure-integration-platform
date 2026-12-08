@@ -78,7 +78,7 @@ locals {
 // MARK: 0. network (optional)
 
 module "network" {
-  source = "../../modules/networking/integration_network"
+  source = "../../modules/composite/networking/integration_network"
   count  = local.networked ? 1 : 0
 
   name                       = module.names.shared.virtual_network

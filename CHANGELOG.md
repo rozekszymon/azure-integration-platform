@@ -4,9 +4,12 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- `integration_network` moves to `terraform/modules/composite/networking/integration_network`, so the repository
+  keeps one basic/composite split. Update the `source` path if you already use it; resource addresses don't change.
+
 - Networking, tested live on Azure: 7 basic network modules (`virtual_network`, `subnet`,
   `network_security_group`, `route_table`, `virtual_network_peering`, `private_dns_zone`, `private_endpoint`) and
-  a new `terraform/modules/networking` folder with `integration_network` (spoke VNet, subnets from one map, NSG per
+  `integration_network` in `terraform/modules/composite/networking` (spoke VNet, subnets from one map, NSG per
   subnet, optional firewall route, privatelink DNS zones, hub peering). Guide with diagrams: `docs/networking.md`.
 - `integration_landing_zone`, `function_app_stack`, `service_bus` and `service_bus_messaging` take network inputs:
   Service Bus network rules, storage and Key Vault firewalls, VNet integration and private endpoints.
