@@ -65,6 +65,16 @@ Add `azuread` (`>= 3.0, < 4.0`), `azapi` (`>= 2.0, < 3.0`), `random` or `local` 
 * Secure defaults: TLS 1.2+, `https_only`, no public blob access, FTP and basic publishing off, RBAC Key Vault, managed identity over connection strings.
 * Diagnostics: `azurerm_monitor_diagnostic_setting` with `enabled_log` / `enabled_metric` from `azurerm_monitor_diagnostic_categories`, gated by `diagnostics_enabled`.
 * Role assignments: least privilege at the narrowest scope (Service Bus **Data Receiver on the subscription**, **Data Sender on the topic**, Key Vault Secrets User on the vault). Set `principal_type = "ServicePrincipal"` and `skip_service_principal_aad_check = true` for new identities.
+* **Role catalogue.** The pipeline identity may add and remove only the roles in
+  `terraform/modules/basic/role_catalogue/roles.json`, and only for `Group` or `ServicePrincipal`
+  (RBAC Administrator with Microsoft's *Constrain roles and principal types* condition). Every module that assigns
+  roles reads `module "role_catalogue"` and has a `precondition` on the role and on `principal_type`, so a wrong
+  role fails at plan, not at apply. `principal_type` is required: never `User`, never left empty.
+* **New role.** Add it to `roles.json` (name + GUID from
+  [Azure built-in roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles)), run
+  `./scripts/check-role-catalogue.sh`, then rerun `scripts/setup/delegate-role-assignments.sh` for every
+  environment so the condition matches. Never add Owner, User Access Administrator, RBAC Administrator or any
+  role that can grant roles. See `docs/security/role-assignments.md`.
 * Every resource that supports it takes `tags = var.tags` (`map(string)`, default `{}`).
 * Breaking input changes go in `CHANGELOG.md` under the new version, with the upgrade step.
 * The repo is public: never put client names, IP ranges, tenant, subscription or group IDs in modules, examples or docs.
