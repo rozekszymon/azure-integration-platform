@@ -107,10 +107,24 @@ az role assignment create --assignee-object-id "$SP_OBJECT_ID" --assignee-princi
 
 ![Contributor and RBAC Administrator on the subscription](images/03-subscription-iam-sp.png)
 
-The RBAC Administrator role is added in the portal: *Subscription > Access control (IAM) > Add role
-assignment > Role Based Access Control Administrator > Conditions > Constrain roles*, then pick only
-the roles the modules assign
-([delegate role assignment management with conditions](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-portal)):
+The RBAC Administrator role gets the Microsoft condition *Constrain roles and principal types*
+([example](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types)):
+the identity may add and remove assignments only for the roles of the
+[role catalogue](../../terraform/modules/basic/role_catalogue/roles.json), and only for groups and service
+principals. The script builds the condition from the catalogue, checks the role IDs against Azure, creates or
+updates the assignment and fails if the identity also holds Owner or User Access Administrator:
+
+```bash
+SP_OBJECT_ID=$SP_OBJECT_ID SCOPE="/subscriptions/$SUBSCRIPTION_ID" EXPECTED_TENANT_ID=$TENANT_ID \
+  ./scripts/setup/delegate-role-assignments.sh            # add --dry-run to only print the condition
+```
+
+On Windows, the same in PowerShell (no bash or jq needed):
+
+```powershell
+./scripts/setup/delegate-role-assignments.ps1 -SpObjectId $spObjectId -Scope "/subscriptions/$subscriptionId" `
+  -ExpectedTenantId $tenantId            # add -DryRun to only print the condition
+```
 
 - Azure Service Bus Data Sender, Azure Service Bus Data Receiver
 - Key Vault Secrets Officer, Key Vault Secrets User
@@ -119,8 +133,11 @@ the roles the modules assign
 
 ![Condition limited to eight data roles](images/04-rbac-admin-condition-roles.png)
 
-With this condition the identity can never grant itself or anyone else Owner, Contributor or User
-Access Administrator.
+In the portal the same condition is *Subscription > Access control (IAM) > Add role assignment > Role Based
+Access Control Administrator > Conditions > Constrain roles and principal types*. With it the identity can
+never grant itself or anyone else Owner, Contributor or User Access Administrator, and never give a role to a
+single user. Why and how this follows the Microsoft guidance, with the remaining risks:
+[docs/security/role-assignments.md](../security/role-assignments.md).
 
 ## 3. GitHub Actions
 
@@ -279,7 +296,7 @@ runs queue forever.
 - [ ] `az account show` shows the intended tenant and subscription
 - [ ] State storage: shared key access disabled, container `tfstate`
 - [ ] App registration: single tenant, no secrets, federated credentials for `<env>-plan`, `<env>` and the Azure DevOps connection
-- [ ] Roles: Contributor, Storage Blob Data Contributor on state, RBAC Administrator with the role condition
+- [ ] Roles: Contributor, Storage Blob Data Contributor on state, RBAC Administrator with the condition from `scripts/setup/delegate-role-assignments.sh`
 - [ ] GitHub: environments `<env>-plan` and `<env>` (reviewers, `main` only), 6 variables, `TF_VARS_JSON`
 - [ ] Azure DevOps: service connection, environment with approval, variable group, pipeline, a parallel job
 

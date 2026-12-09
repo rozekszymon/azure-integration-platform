@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 terraform fmt -check -recursive
+./scripts/check-role-catalogue.sh
 for dir in $(find terraform -name versions.tf -not -path '*/.terraform/*' -exec dirname {} \; | sort); do
   echo "==> $dir"
   terraform -chdir="$dir" init -backend=false -input=false >/dev/null

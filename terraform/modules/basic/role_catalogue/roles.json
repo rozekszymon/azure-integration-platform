@@ -1,0 +1,13 @@
+{
+  "principal_types": ["Group", "ServicePrincipal"],
+  "roles": {
+    "Azure Service Bus Data Receiver": { "id": "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0", "used_for": "an application reads its own Service Bus subscription" },
+    "Azure Service Bus Data Sender": { "id": "69a216fc-b8fb-44d8-bc22-1f3c2cd27a39", "used_for": "an application sends to one topic" },
+    "Key Vault Secrets Officer": { "id": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7", "used_for": "the deployer and the team group write secrets in a vault" },
+    "Key Vault Secrets User": { "id": "4633458b-17de-408a-b874-0445c86b69e6", "used_for": "an application reads secrets from its vault" },
+    "Monitoring Metrics Publisher": { "id": "3913510d-42f4-4e42-8a64-420c390055eb", "used_for": "the workload identity sends metrics" },
+    "Storage Blob Data Owner": { "id": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b", "used_for": "the Functions host on its own storage account (required by the host)" },
+    "Storage Queue Data Contributor": { "id": "974c5e8b-45b9-4653-ba55-5f855dd0fb88", "used_for": "the Functions host on its own storage account" },
+    "Storage Table Data Contributor": { "id": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3", "used_for": "the Functions host (diagnostic events) and an application's own tables" }
+  }
+}

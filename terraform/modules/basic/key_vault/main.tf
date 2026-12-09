@@ -64,6 +64,11 @@ resource "azurerm_key_vault" "key_vault" {
   }
 }
 
+// Roles and principal types are limited by the role catalogue (basic/role_catalogue).
+module "role_catalogue" {
+  source = "../role_catalogue"
+}
+
 // With RBAC enabled, the same lists are translated into role assignments.
 // The deployer gets its own count-based assignment so for_each keys only come from caller input
 // (known at plan time even when this module has depends_on or the client config is read late).
@@ -73,6 +78,7 @@ resource "azurerm_role_assignment" "current_principal" {
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id
+  principal_type       = var.current_principal_type
 }
 
 resource "azurerm_role_assignment" "secret_administrators" {
@@ -81,6 +87,14 @@ resource "azurerm_role_assignment" "secret_administrators" {
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = each.value
+  principal_type       = var.secret_principal_type
+
+  lifecycle {
+    precondition {
+      condition     = contains(module.role_catalogue.principal_types, var.secret_principal_type)
+      error_message = "secret_principal_type must be one of ${join(", ", module.role_catalogue.principal_types)} (role catalogue)."
+    }
+  }
 }
 
 resource "azurerm_role_assignment" "secret_readers" {
@@ -89,6 +103,14 @@ resource "azurerm_role_assignment" "secret_readers" {
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = each.value
+  principal_type       = var.secret_principal_type
+
+  lifecycle {
+    precondition {
+      condition     = contains(module.role_catalogue.principal_types, var.secret_principal_type)
+      error_message = "secret_principal_type must be one of ${join(", ", module.role_catalogue.principal_types)} (role catalogue)."
+    }
+  }
 }
 
 data "azurerm_monitor_diagnostic_categories" "diagnostic_categories" {

@@ -22,6 +22,7 @@ ICONS = {
     'app_registration': AZ + 'identity/App_Registrations.svg',
     'managed_identity': AZ + 'identity/Managed_Identities.svg',
     'entra': AZ + 'identity/Azure_Active_Directory.svg',
+    'group': AZ + 'identity/Groups.svg',
     'resource_group': AZ + 'general/Resource_Groups.svg',
     'subscription': AZ + 'general/Subscriptions.svg',
     'vnet': AZ + 'networking/Virtual_Networks.svg',
@@ -286,9 +287,61 @@ def network_private_endpoints():
     return d
 
 
+def role_assignment_by_pipelines():
+    d = Diagram('role-assignment-by-pipelines')
+    d.text(20, 10, 1160, 30, 'Role assignment by the pipelines: constrained delegation (Constrain roles and principal types)',
+           size=16, bold=True)
+
+    # Pipelines and identity
+    d.box(20, 60, 250, 420, '', fill='#F9FAFB', stroke='#D1D5DB')
+    gh = d.icon('github', 40, 80, '', 36)
+    d.text(84, 80, 180, 36, '<b>GitHub Actions</b><br>env &lt;env&gt;: reviewers, main only', size=10)
+    ado = d.icon('devops', 40, 140, '', 36)
+    d.text(84, 140, 180, 36, '<b>Azure DevOps</b><br>approval, prd only from main', size=10)
+    app = d.icon('app_registration', 115, 250, 'Pipeline identity (one per env)<br>workload identity federation<br>no secret, no certificate', 52)
+    d.edge(gh, app, 'OIDC', exit=(0, 0.5), entry=(0, 0.3))
+    d.edge(ado, app, '', exit=(0.5, 1), entry=(0.5, 0))
+    d.text(36, 380, 230, 90, '<b>Roles of the identity</b><br>Contributor on its subscription<br>'
+           'Storage Blob Data Contributor on tfstate<br>RBAC Administrator <b>with condition</b><br>No Graph permissions', size=10)
+
+    # Condition
+    d.box(320, 60, 330, 420, 'Condition on RBAC Administrator', fill='#F5F3FF', stroke='#A78BFA', align='left',
+          valign='top', bold=True)
+    cond = d.box(340, 100, 290, 170,
+                 '<b>Add and remove assignments only</b><br>'
+                 'for the 8 roles of the role catalogue<br>'
+                 'Service Bus Data Sender / Receiver<br>Key Vault Secrets User / Officer<br>'
+                 'Storage Blob Data Owner, Queue + Table<br>Data Contributor, Monitoring Metrics Publisher<br><br>'
+                 '<b>to</b> Group or ServicePrincipal', fill='#FFFFFF', stroke='#A78BFA', size=10, align='left')
+    d.box(340, 290, 290, 80, '<b>Refused by Azure</b><br>Owner, Contributor, User Access Administrator,<br>'
+          'RBAC Administrator, any other role<br>any role for a single User', fill='#FEF2F2', stroke='#FCA5A5', size=10,
+          align='left')
+    d.text(340, 380, 290, 90, 'Built from roles.json by scripts/setup/delegate-role-assignments.sh. '
+           'The modules check the same catalogue at terraform plan. Only Owner or User Access '
+           'Administrator can change the condition.', size=10)
+    d.edge(app, cond, 'roleAssignments/write<br>roleAssignments/delete', exit=(1, 0.5), entry=(0, 0.5))
+
+    # Resources in the environment's subscription
+    d.box(700, 60, 520, 420, 'Subscription of the environment', fill='#F0FDF4', stroke='#86EFAC', align='left',
+          valign='top', bold=True)
+    mi = d.icon('function', 730, 130, 'Function App<br>system-assigned identity', 48)
+    grp = d.icon('group', 730, 330, 'Team group<br>(per environment)', 48)
+    sb = d.icon('service_bus', 960, 100, 'Topic: Data Sender<br>Subscription: Data Receiver', 44, right=True)
+    kv = d.icon('key_vault', 960, 200, 'Own vault (RBAC model)<br>Secrets User', 44, right=True)
+    st = d.icon('storage', 960, 290, 'Own storage account<br>Blob Data Owner, Queue + Table', 44, right=True)
+    kv2 = d.icon('key_vault', 960, 390, 'Vault<br>Secrets Officer', 44, right=True)
+    d.edge(cond, mi, 'one resource<br>per assignment', exit=(1, 0.3), entry=(0, 0.5), color='#7C3AED')
+    d.edge(cond, grp, '', exit=(1, 0.8), entry=(0, 0.5), color='#7C3AED')
+    d.edge(mi, sb, '', exit=(1, 0.3), entry=(0, 0.5), color='#16A34A')
+    d.edge(mi, kv, '', exit=(1, 0.5), entry=(0, 0.5), color='#16A34A')
+    d.edge(mi, st, '', exit=(1, 0.7), entry=(0, 0.5), color='#16A34A')
+    d.edge(grp, kv2, '', exit=(1, 0.5), entry=(0, 0.5), color='#16A34A')
+    return d
+
+
 if __name__ == '__main__':
     out = sys.argv[1]
     for d in (pipelines_flow(), integration_platform(), identity_setup(), network_service_endpoints(),
-              network_private_endpoints()):
+              network_private_endpoints(), role_assignment_by_pipelines()):
         open(f'{out}/{d.name}.drawio', 'w').write(d.xml())
         print(d.name)

@@ -56,7 +56,8 @@ Source: [pipeline-identity.drawio](../docs/diagrams/pipeline-identity.drawio).
    access off. Give each deployment identity *Storage Blob Data Contributor* on the container.
 2. **Deployment identity per environment**: an app registration or user-assigned managed identity
    with the roles the root module needs on its subscription (for the example: *Contributor* plus
-   *Role Based Access Control Administrator*, limited to the roles the module assigns).
+   *Role Based Access Control Administrator*, limited to the role catalogue and to groups and service
+   principals: `scripts/setup/delegate-role-assignments.sh`, see [docs/security](../docs/security/role-assignments.md)).
 3. **Federated credentials** on that identity:
    * GitHub: issuer `https://token.actions.githubusercontent.com`, subjects
      `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<env>-plan` and `...:environment:<env>`
