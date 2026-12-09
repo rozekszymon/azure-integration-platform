@@ -1,0 +1,68 @@
+# Proves the condition on the pipeline identity's "Role Based Access Control Administrator" role
+# (docs/security/role-assignments.md) from the identity itself. Leaves nothing behind:
+#
+#   1. Reader for itself                              -> must be refused (role not in the catalogue)
+#   2. User Access Administrator for itself           -> must be refused (could assign any role)
+#   3. Key Vault Secrets User for a User principal    -> must be refused (principal type)
+#   4. Key Vault Secrets User for a ServicePrincipal  -> must be allowed, and so must removing it again
+#      (a made-up object ID: with principalType set, Azure creates the assignment without a directory
+#      lookup, so it is created and then deleted by its ID)
+#
+# Run it manually after scripts/setup/delegate-role-assignments.sh(.ps1) and after every change to the catalogue.
+trigger: none
+pr: none
+
+parameters:
+  - name: serviceConnection
+    displayName: ARM service connection of the environment
+    type: string
+    default: sc-azure-iac-dev
+  - name: resourceGroup
+    displayName: An existing resource group in that subscription, e.g. the state group (scope of the test assignments)
+    type: string
+    default: rg-iac-tfstate-weu
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: AzureCLI@2
+    displayName: Role assignment condition
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -uo pipefail
+        scope=$(az group show -n "${{ parameters.resourceGroup }}" --query id -o tsv)
+        # Object ID of this identity from its own token (the identity has no Microsoft Graph permissions).
+        self=$(az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '/+' \
+          | python3 -c "import sys,base64,json; s=sys.stdin.read().strip(); print(json.loads(base64.b64decode(s+'='*(-len(s)%4)))['oid'])")
+        nobody=$(python3 -c "import uuid; print(uuid.uuid4())")
+        failed=0
+
+        attempt() { # <expect: refused|allowed> <description> <role> <object id> <principal type>
+          out=$(az role assignment create --role "$3" --assignee-object-id "$4" --assignee-principal-type "$5" \
+            --scope "$scope" --query id -o tsv 2>/tmp/create.err); rc=$?
+          err=$(cat /tmp/create.err)
+          if grep -qiE 'AuthorizationFailed|does not have authorization' <<<"$err"; then got=refused
+          elif [ $rc -eq 0 ]; then got=allowed
+            # Remove it by ID (no directory lookup); this also proves the delete half of the condition.
+            if ! az role assignment delete --ids "$out" -o none 2>/tmp/delete.err; then
+              echo "##vso[task.logissue type=error]$2: created $out but could NOT remove it"; cat /tmp/delete.err; failed=1
+            fi
+          else got=error; fi
+          if [ "$got" = "$1" ]; then
+            echo "OK    $2: $got"
+          else
+            echo "##vso[task.logissue type=error]$2: expected $1, got $got"; echo "$err"; failed=1
+            # Anything created by mistake is removed again.
+            [ "$got" = allowed ] && echo "(removed again)"
+          fi
+        }
+
+        attempt refused "Reader for itself"                            "Reader"                    "$self"   ServicePrincipal
+        attempt refused "User Access Administrator for itself"         "User Access Administrator" "$self"   ServicePrincipal
+        attempt refused "Key Vault Secrets User for a User"            "Key Vault Secrets User"    "$nobody" User
+        attempt allowed "Key Vault Secrets User for a ServicePrincipal, then removed" "Key Vault Secrets User" "$nobody" ServicePrincipal
+        exit $failed

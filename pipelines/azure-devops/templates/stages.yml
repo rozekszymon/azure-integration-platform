@@ -49,6 +49,11 @@ parameters:
   - name: OpenDataPlaneFirewalls
     type: boolean
     default: false
+  # Stages that only deploy from main. Also add a "Branch control" check (refs/heads/main) and an
+  # approval on their service connection or environment; this step fails early in the run.
+  - name: MainOnlyStages
+    type: object
+    default: [prd]
   - name: TerraformVersion
     type: string
     default: "1.17.3"
@@ -72,6 +77,13 @@ stages:
             jobs:
               - job: Plan
                 steps:
+                  - ${{ if containsValue(parameters.MainOnlyStages, s.stage) }}:
+                      - script: |
+                          if [ "$(Build.SourceBranch)" != refs/heads/main ]; then
+                            echo "##vso[task.logissue type=error]${{ s.stage }} deploys only from main, this run is on $(Build.SourceBranch)."
+                            exit 1
+                          fi
+                        displayName: ${{ s.stage }} only from main
                   - checkout: self
                   - template: terraform-install.yml
                     parameters:

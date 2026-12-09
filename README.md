@@ -134,6 +134,26 @@ code, with OIDC instead of secrets. There is a reusable GitHub workflow
 integration platform. Setup and parameters: [pipelines/README.md](pipelines/README.md); connecting them to
 Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.md).
 
+## Least-privilege role assignments
+
+The pipelines create the role assignments the platform needs (a Function App reading its Service Bus
+subscription, its own Key Vault and storage), but the pipeline identity is never *Owner* or
+*User Access Administrator*. It holds *Role Based Access Control Administrator* with Microsoft's
+[Constrain roles and principal types](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types)
+condition:
+
+- it can add and remove only the 8 data roles of the [role catalogue](terraform/modules/basic/role_catalogue/roles.json),
+- only for `Group` and `ServicePrincipal`, never a single `User`,
+- Azure itself refuses anything else, and the modules check the same catalogue at `terraform plan`,
+- Key Vault uses the RBAC permission model, and `prd` deploys only from `main`.
+
+![Pipelines assign roles, never Owner](docs/images/least-privilege-roles.jpg)
+
+The condition is built from the catalogue by
+[`scripts/setup/delegate-role-assignments.sh`](scripts/setup/delegate-role-assignments.sh)
+(PowerShell: [`delegate-role-assignments.ps1`](scripts/setup/delegate-role-assignments.ps1)). Roles, risks and Microsoft references:
+[docs/security/role-assignments.md](docs/security/role-assignments.md).
+
 ## Basic modules (`terraform/modules/basic`)
 
 | Area | Modules |

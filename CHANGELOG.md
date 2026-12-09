@@ -4,6 +4,21 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Least-privilege role assignment by the pipelines, tested live on Azure: the pipeline identity holds *Role Based
+  Access Control Administrator* with Microsoft's *Constrain roles and principal types* condition (add and remove),
+  limited to the 8 data roles of the new role catalogue (`terraform/modules/basic/role_catalogue/roles.json`) and to
+  `Group` and `ServicePrincipal`. `scripts/setup/delegate-role-assignments.sh` (and `.ps1` for Windows) builds the
+  condition from the catalogue, checks the role IDs against Azure and fails if the identity still holds Owner or
+  User Access Administrator. `pipelines/azure-devops/rbac-condition-check.yml` proves it from the identity itself.
+  The modules check the same catalogue at plan time (`iam`, `key_vault`, `function_app_stack`, plus
+  `scripts/check-role-catalogue.sh` in CI). Docs with risks and a diagram: `docs/security/role-assignments.md`,
+  README section *Least-privilege role assignments*.
+- `prd` deploys only from `main`: `main_only_environments` in `terraform-deploy.yml`, `MainOnlyStages` in the Azure
+  DevOps stages.
+- Breaking: `iam` requires `principal_type` (`Group` or `ServicePrincipal`) and a catalogue role. `key_vault` now
+  defaults to `enable_rbac = true`, and `secret_readers` / `secret_administrators` are groups by default
+  (`secret_principal_type`).
+
 - Pipelines open the data-plane firewalls to the runner's IP only for the apply: `pipelines/scripts/deployer-firewall.sh
   open|close` reads the example output `deployer_firewalls` (storage accounts and Key Vault), adds the runner's
   public IP before `terraform apply` and removes it afterwards, also when the apply fails. GitHub Actions:

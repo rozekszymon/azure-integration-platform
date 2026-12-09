@@ -48,6 +48,15 @@ where the repository applies it.
 | Turn on Always On for function apps with Service Bus triggers on a dedicated (Basic or Standard) plan. | In the live test the subscriber on B1 with Always On off went idle and did not wake for new messages: 100 orders waited about 2 minutes until an HTTP call woke the host, then drained in seconds (p95 about 400 s instead of seconds). | `function_app_stack` turns `always_on` on by default for Dedicated plans |
 | Put the pipeline agent inside the network before you lock down a data plane that Terraform writes to. | Terraform writes Key Vault secrets through the Key Vault data plane; a hosted runner can't reach a vault that only accepts a private endpoint. | [networking guide](../networking.md) |
 
+## Role assignments
+
+| Rule | Why | Where |
+| --- | --- | --- |
+| Give the pipeline identity *Role Based Access Control Administrator* with the condition *Constrain roles and principal types* for adding **and** removing assignments, never Owner or User Access Administrator. | Owner or User Access Administrator can grant any role, including to itself. With the condition the identity could only give the 8 catalogue roles to groups and service principals; the full example deployed with it. | [docs/security](../security/role-assignments.md), `scripts/setup/delegate-role-assignments.sh` |
+| Keep the assignable roles in one catalogue that both the modules (plan-time precondition) and the condition are built from. | Two lists drift: a role missing from the condition fails only at apply time, in the middle of a deployment. | `terraform/modules/basic/role_catalogue/roles.json` |
+| Prove the condition from the identity itself, and remove a test assignment by its ID. | With `principalType` set, Azure creates an assignment for an object ID that does not exist (no directory lookup), and `az role assignment delete --assignee` then fails because it looks the ID up in Microsoft Graph. | `pipelines/azure-devops/rbac-condition-check.yml` |
+| Tear an environment down with `terraform destroy`, not by deleting its resource groups. | Diagnostic settings outlive their resource and a recovered soft-deleted Key Vault keeps its secrets: the next apply failed with *already exists* on three diagnostic settings and one secret. | [setup guide](../setup/README.md#clean-up) |
+
 ## Terraform
 
 | Rule | Why | Where |

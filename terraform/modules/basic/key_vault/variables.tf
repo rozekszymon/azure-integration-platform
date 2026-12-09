@@ -39,8 +39,8 @@ variable "sku" {
 
 variable "enable_rbac" {
   type        = bool
-  description = "Flag to specify whether to use Role Based Access Control."
-  default     = false
+  description = "Use the Azure RBAC permission model (recommended by Microsoft). false falls back to access policies, which the role catalogue and the pipeline identity's condition cannot limit."
+  default     = true
 }
 
 variable "secret_readers" {
@@ -65,6 +65,23 @@ variable "add_current_principal_as_administrator" {
   type        = bool
   description = "Add the identity running Terraform as a secret administrator."
   default     = true
+}
+
+variable "current_principal_type" {
+  type        = string
+  description = "Principal type of the identity running Terraform, for its Secrets Officer assignment (RBAC). The pipelines sign in as a ServicePrincipal."
+  default     = "ServicePrincipal"
+
+  validation {
+    condition     = contains(["Group", "ServicePrincipal", "User"], var.current_principal_type)
+    error_message = "current_principal_type must be Group, ServicePrincipal or User."
+  }
+}
+
+variable "secret_principal_type" {
+  type        = string
+  description = "Principal type of every ID in secret_readers and secret_administrators (RBAC). Give roles to groups, not to users: the role catalogue and the pipeline identity's condition only allow Group and ServicePrincipal."
+  default     = "Group"
 }
 variable "public_network_access_enabled" {
   type        = bool

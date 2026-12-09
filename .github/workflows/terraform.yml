@@ -17,6 +17,8 @@ jobs:
         with:
           terraform_version: "~1.17"
       - run: terraform fmt -check -recursive -diff
+      - name: Roles in the modules are in the role catalogue
+        run: ./scripts/check-role-catalogue.sh
 
   discover:
     runs-on: ubuntu-latest

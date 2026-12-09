@@ -73,6 +73,7 @@ module "function_app_stack" {
 | key\_vault | ../../basic/key_vault | n/a |
 | private\_endpoint | ../../basic/network/private_endpoint | n/a |
 | resource\_group | ../../basic/resource_group | n/a |
+| role\_catalogue | ../../basic/role_catalogue | n/a |
 | service\_bus\_subscription | ../../basic/service_bus_subscription | n/a |
 | service\_plan | ../../basic/service_plan | n/a |
 | storage\_account | ../../basic/storage_account_public | n/a |

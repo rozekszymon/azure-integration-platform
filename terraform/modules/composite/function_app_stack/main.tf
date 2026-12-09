@@ -191,6 +191,11 @@ module "function_app" {
 
 // MARK: Key Vault
 
+// Every role below comes from the role catalogue; the precondition checks the roles a caller can choose.
+module "role_catalogue" {
+  source = "../../basic/role_catalogue"
+}
+
 resource "azurerm_role_assignment" "key_vault_secrets_user" {
   count = local.use_key_vault ? 1 : 0
 
@@ -258,6 +263,13 @@ resource "azurerm_role_assignment" "service_bus_namespace" {
   principal_id                     = module.function_app.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
+
+  lifecycle {
+    precondition {
+      condition     = contains(module.role_catalogue.role_names, each.value)
+      error_message = "Role ${each.value} is not in the role catalogue (terraform/modules/basic/role_catalogue/roles.json)."
+    }
+  }
 }
 
 // MARK: Storage
@@ -270,6 +282,13 @@ resource "azurerm_role_assignment" "storage" {
   principal_id                     = module.function_app.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
+
+  lifecycle {
+    precondition {
+      condition     = contains(module.role_catalogue.role_names, each.value)
+      error_message = "Role ${each.value} is not in the role catalogue (terraform/modules/basic/role_catalogue/roles.json)."
+    }
+  }
 }
 
 // MARK: private endpoints

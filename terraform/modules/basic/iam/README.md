@@ -35,6 +35,12 @@ module "iam" {
 | ---- | ------- |
 | azurerm | >= 5.0, < 6.0 |
 
+## Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| role\_catalogue | ../role_catalogue | n/a |
+
 ## Resources
 
 | Name | Type |
@@ -45,7 +51,7 @@ module "iam" {
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| roles | List of role assignments. Set either role\_name (built-in role name) or role\_definition\_id. | <pre>list(object({<br/>    name               = optional(string) // Free-form label, only for readability of your configuration.<br/>    object_id          = string<br/>    role_name          = optional(string)<br/>    role_definition_id = optional(string)<br/>    principal_type     = optional(string) // User, Group or ServicePrincipal<br/>    scope              = string<br/>    description        = optional(string)<br/>    condition          = optional(string) // ABAC condition, version 2.0<br/>  }))</pre> | n/a | yes |
+| roles | List of role assignments. Set either role\_name (a role from the role catalogue) or role\_definition\_id (the GUID of a catalogue role, plain or as a full ID). | <pre>list(object({<br/>    name               = optional(string) // Free-form label, only for readability of your configuration.<br/>    object_id          = string<br/>    role_name          = optional(string)<br/>    role_definition_id = optional(string)<br/>    principal_type     = string // Group or ServicePrincipal (role catalogue), never User<br/>    scope              = string<br/>    description        = optional(string)<br/>    condition          = optional(string) // ABAC condition, version 2.0<br/>  }))</pre> | n/a | yes |
 
 ## Outputs
 
