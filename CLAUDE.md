@@ -5,6 +5,9 @@
 - Validate with `./scripts/validate.sh` and regenerate docs with `./scripts/docs.sh` before opening a PR. Never push to main.
 - Diagrams: draw.io only, with Azure (and Terraform/GitHub) icons. Commit the `.drawio` and a PNG export to `docs/diagrams/`; see `scripts/diagrams/README.md`.
 - This repository is public: no client names, client code, IP ranges, tenant, subscription or group IDs.
+- Role assignments: only roles from `terraform/modules/basic/role_catalogue/roles.json`, only to `Group` or
+  `ServicePrincipal`; a new role goes into the catalogue and the pipeline condition first
+  (`docs/security/role-assignments.md`). Production (`prd`) deploys only from `main`.
 
 ## What belongs here
 

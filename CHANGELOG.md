@@ -18,6 +18,9 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 - Breaking: `iam` requires `principal_type` (`Group` or `ServicePrincipal`) and a catalogue role. `key_vault` now
   defaults to `enable_rbac = true`, and `secret_readers` / `secret_administrators` are groups by default
   (`secret_principal_type`).
+- Skills (`skills/azure-terraform-module`, `skills/azure-bicep-module`) and `CLAUDE.md` state the role catalogue as
+  the allow-list: roles only from `roles.json`, only `Group` or `ServicePrincipal`, a new role goes into the
+  catalogue and the condition first, never roles that can grant roles.
 
 - Pipelines open the data-plane firewalls to the runner's IP only for the apply: `pipelines/scripts/deployer-firewall.sh
   open|close` reads the example output `deployer_firewalls` (storage accounts and Key Vault), adds the runner's

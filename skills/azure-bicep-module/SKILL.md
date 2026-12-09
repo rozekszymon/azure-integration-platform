@@ -42,6 +42,11 @@ bicep/
 * `@secure()` on secrets; never output secrets.
 * Environments: `environments/shared.bicepparam` holds common values and `environments/<env>.bicepparam` uses `extends 'shared.bicepparam'`.
 * Role assignments: `name: guid(scope.id, principalId, roleDefinitionId)`, `principalType: 'ServicePrincipal'` for managed identities, built-in role **IDs** from a shared `roledefinitions` export, not names.
+* **Role catalogue.** Assign only roles listed in `terraform/modules/basic/role_catalogue/roles.json` (one catalogue
+  for Terraform and Bicep) and only to `Group` or `ServicePrincipal` (`principalType` is required, never `User`).
+  The pipeline identity's RBAC Administrator condition rejects anything else at deploy time. A new role goes into
+  `roles.json` first, then the condition is rebuilt with `scripts/setup/delegate-role-assignments.sh`. See
+  `docs/security/role-assignments.md`.
 * Secure defaults: `minimumTlsVersion: 'TLS1_2'`, `httpsOnly: true`, `ftpsState: 'Disabled'`, basic publishing credentials off, `allowBlobPublicAccess: false`, Key Vault `enableRbacAuthorization: true`, managed identity instead of connection strings, diagnostics to Log Analytics.
 * Use current API versions and check them in the Azure resource reference (`learn.microsoft.com/azure/templates/<provider>/<type>`). Enable linter rules such as `use-recent-api-versions` in `bicepconfig.json`.
 * The repo is public: never put client names, IP ranges, tenant, subscription or group IDs in modules, examples or docs. Pass them as parameters.
