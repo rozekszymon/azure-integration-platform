@@ -125,14 +125,52 @@ variable "service_bus_local_auth_enabled" {
 }
 
 variable "service_bus_queues" {
-  type        = any
-  description = "Queues, same shape as the queues input of the service_bus_messaging composite."
+  type = map(object({
+    max_delivery_count                   = optional(number, 10)
+    lock_duration                        = optional(string, "PT1M")
+    default_message_ttl                  = optional(string, "P14D")
+    max_size_in_megabytes                = optional(number, 1024)
+    requires_session                     = optional(bool, false)
+    requires_duplicate_detection         = optional(bool, false)
+    dead_lettering_on_message_expiration = optional(bool, true)
+    partitioning_enabled                 = optional(bool, false)
+    forward_to                           = optional(string)
+    forward_dead_lettered_messages_to    = optional(string)
+  }))
+  description = "Queues keyed by name, same shape as the queues input of the service_bus_messaging composite."
   default     = {}
 }
 
 variable "service_bus_topics" {
-  type        = any
-  description = "Topics with subscriptions, same shape as the topics input of the service_bus_messaging composite."
+  type = map(object({
+    default_message_ttl          = optional(string, "P14D")
+    max_size_in_megabytes        = optional(number, 1024)
+    requires_duplicate_detection = optional(bool, false)
+    partitioning_enabled         = optional(bool, false)
+    support_ordering             = optional(bool, true)
+
+    subscriptions = optional(map(object({
+      max_delivery_count                   = optional(number, 10)
+      lock_duration                        = optional(string, "PT1M")
+      requires_session                     = optional(bool, false)
+      default_message_ttl                  = optional(string, "P14D")
+      dead_lettering_on_message_expiration = optional(bool, true)
+      sql_filter_query                     = optional(string)
+      correlation_filter = optional(object({
+        id                  = optional(string)
+        label               = optional(string)
+        content_type        = optional(string)
+        message_id          = optional(string)
+        reply_to            = optional(string)
+        reply_to_session_id = optional(string)
+        session_id          = optional(string)
+        to                  = optional(string)
+        properties          = optional(map(string))
+      }))
+      forward_to = optional(string)
+    })), {})
+  }))
+  description = "Topics keyed by name, each with its subscriptions keyed by name, same shape as the topics input of the service_bus_messaging composite."
   default     = {}
 }
 

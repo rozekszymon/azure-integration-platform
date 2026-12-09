@@ -81,6 +81,17 @@ resource "azurerm_role_assignment" "current_principal" {
   principal_type       = var.current_principal_type
 }
 
+// Azure RBAC can take minutes to apply. Callers that write secrets depend on this module, so the first write
+// waits here instead of failing with 403. Only runs when the assignment is created.
+resource "time_sleep" "current_principal_propagation" {
+  count = var.enable_rbac && var.add_current_principal_as_administrator ? 1 : 0
+
+  create_duration = var.role_propagation_wait
+  triggers = {
+    role_assignment_id = azurerm_role_assignment.current_principal[0].id
+  }
+}
+
 resource "azurerm_role_assignment" "secret_administrators" {
   for_each = var.enable_rbac ? toset(var.secret_administrators) : toset([])
 

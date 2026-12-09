@@ -153,7 +153,7 @@ variable "application_insights_connection_string" {
 
 variable "storage_uses_managed_identity" {
   type        = bool
-  description = "Access the backend storage account with the managed identity instead of an access key. Give the identity the Storage Blob Data Owner role."
+  description = "Access the backend storage account with the managed identity instead of an access key (AzureWebJobsStorage__accountName). Give the identity Storage Blob Data Owner, plus Storage Queue and Table Data Contributor for queue triggers and diagnostic events."
   default     = false
 }
 
@@ -183,8 +183,50 @@ variable "basic_publishing_credentials_enabled" {
 
 variable "ip_restriction_default_action" {
   type        = string
-  description = "Action for traffic that matches no ip_restriction rule: Allow or Deny."
+  description = "Action for traffic that matches no ip_restriction rule: Allow or Deny. Traffic through a private endpoint is not subject to access restrictions, so Deny without rules closes only the public endpoint."
   default     = "Allow"
+
+  validation {
+    condition     = contains(["Allow", "Deny"], var.ip_restriction_default_action)
+    error_message = "ip_restriction_default_action must be Allow or Deny."
+  }
+}
+
+variable "scm_use_main_ip_restriction" {
+  type        = bool
+  description = "Apply the ip_restrictions and ip_restriction_default_action of the app to the SCM (Kudu) site too. Set to false to give the SCM site its own rules (scm_ip_restrictions), e.g. to allow only the deployment agent."
+  default     = true
+}
+
+variable "scm_ip_restrictions" {
+  type = list(object({
+    ip_address                = optional(string),
+    service_tag               = optional(string),
+    virtual_network_subnet_id = optional(string),
+    name                      = optional(string),
+    priority                  = optional(number),
+    action                    = optional(string),
+
+    headers = optional(list(object({
+      x_azure_fdid      = optional(list(string)),
+      x_fd_health_probe = optional(list(string)),
+      x_forwarded_for   = optional(list(string)),
+      x_forwarded_host  = optional(list(string))
+    })))
+  }))
+  description = "Access restrictions of the SCM (Kudu) site. Only used when scm_use_main_ip_restriction is false."
+  default     = []
+}
+
+variable "scm_ip_restriction_default_action" {
+  type        = string
+  description = "Action for SCM traffic that matches no scm_ip_restrictions rule: Allow or Deny. Null uses ip_restriction_default_action."
+  default     = null
+
+  validation {
+    condition     = var.scm_ip_restriction_default_action == null ? true : contains(["Allow", "Deny"], var.scm_ip_restriction_default_action)
+    error_message = "scm_ip_restriction_default_action must be Allow or Deny."
+  }
 }
 
 variable "key_vault_reference_identity_id" {

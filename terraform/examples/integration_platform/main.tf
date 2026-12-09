@@ -50,18 +50,41 @@ locals {
   service_endpoints = var.network_mode == "service_endpoints"
   private_endpoints = var.network_mode == "private_endpoints"
 
+  app_subnet_prefix              = cidrsubnet(var.network_address_space, 4, 0) // /26 from a /22
+  private_endpoint_subnet_prefix = cidrsubnet(var.network_address_space, 4, 1)
+
   // Both apps share one App Service plan, so they share one integration subnet (one plan per subnet).
   subnets = merge(
     {
       app = {
-        address_prefixes  = [cidrsubnet(var.network_address_space, 4, 0)] // /26 from a /22
+        address_prefixes  = [local.app_subnet_prefix]
         delegation        = "Microsoft.Web/serverFarms"
         service_endpoints = local.service_endpoints ? ["Microsoft.ServiceBus", "Microsoft.Storage", "Microsoft.KeyVault"] : []
       }
     },
     local.private_endpoints ? {
       private-endpoints = {
-        address_prefixes = [cidrsubnet(var.network_address_space, 4, 1)]
+        address_prefixes = [local.private_endpoint_subnet_prefix]
+        // Only the apps reach the endpoints: HTTPS for every service, AMQP for Service Bus. The NSG applies to
+        // private endpoints because private_endpoint_network_policies is Enabled. Add sources (hub, on-premises)
+        // here when clients outside the app subnet must reach the endpoints.
+        security_rules = {
+          allow-app-to-private-endpoints = {
+            priority                     = 100
+            direction                    = "Inbound"
+            source_address_prefixes      = [local.app_subnet_prefix]
+            destination_address_prefixes = [local.private_endpoint_subnet_prefix]
+            destination_port_ranges      = ["443", "5671-5672"]
+          }
+          deny-other-vnet-inbound = {
+            priority                     = 4000
+            direction                    = "Inbound"
+            access                       = "Deny"
+            protocol                     = "*"
+            source_address_prefixes      = ["VirtualNetwork"]
+            destination_address_prefixes = [local.private_endpoint_subnet_prefix]
+          }
+        }
       }
     } : {},
   )
@@ -73,6 +96,19 @@ locals {
     subnet_id            = module.network[0].subnet_ids["private-endpoints"]
     private_dns_zone_ids = module.network[0].private_dns_zone_ids
   } : null
+
+  // With private endpoints the apps take inbound traffic only through them: access restrictions deny all public
+  // traffic, private endpoint traffic is not subject to them. The SCM site gets its own deny-all rules, so the
+  // pipeline can allow its agent there for the code deploy (deployer_scm_sites) without opening the app.
+  app_inbound = local.private_endpoints ? {
+    default_action     = "Deny"
+    scm_uses_main      = false
+    scm_default_action = "Deny"
+    } : {
+    default_action     = null
+    scm_uses_main      = true
+    scm_default_action = null
+  }
 }
 
 // MARK: 0. network (optional)
@@ -137,6 +173,9 @@ module "workload" {
   service_plan_name   = module.names.workload.app_service_plan
   non_production_sku  = var.non_production_plan_sku
   tags                = var.tags
+
+  // Fixed instances over the zones. Autoscaling stays off: it would fight the fixed worker_count on every apply.
+  production_zone_balancing = var.production_zone_redundant
 }
 
 // MARK: 3. applications
@@ -156,6 +195,10 @@ module "publisher" {
   vnet_integration_enabled = local.networked
   storage_network_rules    = local.networked ? { virtual_network_subnet_ids = local.service_endpoints ? [local.app_subnet_id] : [] } : null
   private_endpoint         = local.private_endpoint
+
+  ip_restriction_default_action     = local.app_inbound.default_action
+  scm_use_main_ip_restriction       = local.app_inbound.scm_uses_main
+  scm_ip_restriction_default_action = local.app_inbound.scm_default_action
 
   application_insights_name  = module.publisher_names.application.application_insights
   log_analytics_workspace_id = module.landing_zone.log_analytics_workspace_id
@@ -196,6 +239,10 @@ module "subscriber" {
   // The dedicated vault stays reachable for the deployer, because Terraform writes the secret below
   // through the Key Vault data plane. Lock it too once the pipeline runs on an agent inside the network.
   private_endpoint = local.private_endpoint
+
+  ip_restriction_default_action     = local.app_inbound.default_action
+  scm_use_main_ip_restriction       = local.app_inbound.scm_uses_main
+  scm_ip_restriction_default_action = local.app_inbound.scm_default_action
 
   application_insights_name  = module.subscriber_names.application.application_insights
   log_analytics_workspace_id = module.landing_zone.log_analytics_workspace_id

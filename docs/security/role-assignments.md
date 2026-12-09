@@ -74,7 +74,8 @@ The modules stay inside the same limits, and fail at `terraform plan` instead of
 
 Further hardening, when an environment needs it: give `plan` its own identity with *Reader* (the
 `<env>-plan` GitHub Environment already takes its own `AZURE_CLIENT_ID`), and scope *Contributor* to
-pre-created resource groups instead of the subscription.
+pre-created resource groups instead of the subscription. The plan identity still writes the plan file next to the
+state (`plans/` in the state container), so it keeps *Storage Blob Data Contributor* on that container.
 
 ## Appendix: role catalogue
 

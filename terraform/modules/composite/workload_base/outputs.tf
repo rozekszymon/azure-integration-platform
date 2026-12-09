@@ -14,3 +14,8 @@ output "service_plan_id" {
 output "sku_name" {
   value = local.sku_name
 }
+
+output "zone_balancing_enabled" {
+  description = "Whether the plan spreads its instances over availability zones."
+  value       = local.zone_balanced
+}

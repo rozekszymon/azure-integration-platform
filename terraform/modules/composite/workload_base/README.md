@@ -48,7 +48,8 @@ module "workload_base" {
 | production\_autoscaling | Enable CPU-based autoscaling in production-like environments. | `bool` | `false` | no |
 | production\_environments | Environments that get the production SKU and protections. | `list(string)` | <pre>[<br/>  "acc",<br/>  "prd"<br/>]</pre> | no |
 | production\_sku | Plan SKU for production-like environments. | `string` | `"P1v3"` | no |
-| production\_zone\_balancing | Spread production instances over availability zones (needs a zone-capable SKU and region). | `bool` | `false` | no |
+| production\_zone\_balancing | Spread production instances over availability zones (Premium v2-v4 SKU in a region with zones). Turning it on for an existing plan makes azurerm replace the plan, so decide before the first deployment. | `bool` | `false` | no |
+| production\_zone\_worker\_count | Instances of a zone-balanced plan: at least 2, best a multiple of the region's zones (3 in most regions). | `number` | `3` | no |
 | tags | Tags for all resources. | `map(string)` | `{}` | no |
 
 ## Outputs
@@ -59,4 +60,5 @@ module "workload_base" {
 | resource\_group\_name | n/a |
 | service\_plan\_id | Pass this to function\_app\_stack as existing\_service\_plan\_id. |
 | sku\_name | n/a |
+| zone\_balancing\_enabled | Whether the plan spreads its instances over availability zones. |
 <!-- END_TF_DOCS -->

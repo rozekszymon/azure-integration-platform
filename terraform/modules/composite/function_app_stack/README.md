@@ -16,8 +16,7 @@ module "function_app_stack" {
   function_app_name        = module.naming.application.function_app
   storage_account_name     = module.naming.application.storage_account
   existing_service_plan_id = module.workload.service_plan_id
-  storage_tables           = ["processedorders"]
-  extra_storage_roles      = ["Storage Table Data Contributor"]
+  storage_tables           = ["processedorders"] // the host's identity already has Storage Table Data Contributor
 
   application_insights_name  = module.naming.application.application_insights
   log_analytics_workspace_id = module.landing_zone.log_analytics_workspace_id
@@ -48,20 +47,27 @@ module "function_app_stack" {
 
 > Pin `ref` to a tag or commit for real deployments. Inside this repository you can also use a relative path.
 
+The Functions host reaches its storage with the app's managed identity (`AzureWebJobsStorage__accountName`), with
+Shared Key off on Dedicated plans; Consumption and Elastic Premium keep Shared Key for their Azure Files content
+share. A root module that refreshes the storage data plane then needs `storage_use_azuread = true` in the `azurerm`
+provider, or `features { storage { data_plane_available = false } }` as in the example. The SCM (Kudu) site follows
+the app's access restrictions unless you give it its own (`scm_use_main_ip_restriction = false`).
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 | ---- | ------- |
 | terraform | >= 1.9 |
-| azapi | >= 2.0, < 3.0 |
+| azapi | >= 2.12, < 3.0 |
 | azurerm | >= 5.0, < 6.0 |
+| time | >= 0.12, < 1.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| azapi | >= 2.0, < 3.0 |
+| azapi | >= 2.12, < 3.0 |
 | azurerm | >= 5.0, < 6.0 |
 
 ## Modules
@@ -110,21 +116,26 @@ module "function_app_stack" {
 | existing\_service\_plan\_sku | SKU of existing\_service\_plan\_id (e.g. workload\_base sku\_name), used to pick the always\_on default. Null assumes a Dedicated plan. | `string` | `null` | no |
 | extra\_storage\_roles | Extra roles for the app on its storage account, e.g. ["Storage Table Data Contributor"]. | `list(string)` | `[]` | no |
 | integration\_subnet\_id | Subnet for regional VNet integration. Also routes all outbound traffic through the VNet. | `string` | `null` | no |
+| ip\_restriction\_default\_action | Action for public traffic that matches no ip\_restrictions rule: Allow or Deny. Null means Deny when ip\_restrictions is set, else Allow. Private endpoint traffic is not subject to access restrictions, so Deny without rules makes the app reachable only through its private endpoint. | `string` | `null` | no |
 | ip\_restrictions | Inbound access restrictions. | <pre>list(object({<br/>    ip_address                = optional(string),<br/>    service_tag               = optional(string),<br/>    virtual_network_subnet_id = optional(string),<br/>    name                      = optional(string),<br/>    priority                  = optional(number),<br/>    action                    = optional(string),<br/>    headers = optional(list(object({<br/>      x_azure_fdid      = optional(list(string)),<br/>      x_fd_health_probe = optional(list(string)),<br/>      x_forwarded_for   = optional(list(string)),<br/>      x_forwarded_host  = optional(list(string))<br/>    })))<br/>  }))</pre> | `[]` | no |
 | key\_vault | Existing RBAC Key Vault the app reads. Grants "Key Vault Secrets User" and sets KeyVaultUri. Use this or dedicated\_key\_vault. | <pre>object({<br/>    id  = string<br/>    uri = string<br/>  })</pre> | `null` | no |
 | key\_vault\_secrets | Secrets to write into the app's Key Vault. Use .NET style names (Section--Key) to read them with the Key Vault configuration provider. | `map(string)` | `{}` | no |
 | log\_analytics\_workspace\_id | Send Function App diagnostics to this workspace. Null disables diagnostics. | `string` | `null` | no |
 | private\_endpoint | Private endpoints for the app (sites), its storage sub-resources and its dedicated Key Vault in subnet\_id, with DNS records in the matching zones. Outbound traffic still needs integration\_subnet\_id. Null creates none. | <pre>object({<br/>    subnet_id            = string<br/>    private_dns_zone_ids = optional(map(string), {}) // service key => zone ID: sites, blob, queue, table, key_vault (integration_network output)<br/>    function_app         = optional(bool, true)      // inbound to the app (sites)<br/>    storage              = optional(list(string), ["blob", "queue", "table"])<br/>    key_vault            = optional(bool, true) // only for dedicated_key_vault<br/>  })</pre> | `null` | no |
 | public\_network\_access\_enabled | Allow inbound public access to the Function App. With false, only the private endpoint (and the SCM site through it) is reachable, so deployments need a self-hosted agent in the network. | `bool` | `true` | no |
+| scm\_ip\_restriction\_default\_action | Action for SCM traffic that matches no scm\_ip\_restrictions rule: Allow or Deny. Null uses the app's default action. | `string` | `null` | no |
+| scm\_ip\_restrictions | Access restrictions of the SCM (Kudu) site, used when scm\_use\_main\_ip\_restriction is false. | <pre>list(object({<br/>    ip_address                = optional(string),<br/>    service_tag               = optional(string),<br/>    virtual_network_subnet_id = optional(string),<br/>    name                      = optional(string),<br/>    priority                  = optional(number),<br/>    action                    = optional(string),<br/>    headers = optional(list(object({<br/>      x_azure_fdid      = optional(list(string)),<br/>      x_fd_health_probe = optional(list(string)),<br/>      x_forwarded_for   = optional(list(string)),<br/>      x_forwarded_host  = optional(list(string))<br/>    })))<br/>  }))</pre> | `[]` | no |
+| scm\_use\_main\_ip\_restriction | Apply the app's access restrictions to the SCM (Kudu) site too. Set to false to give the SCM site its own rules (scm\_ip\_restrictions, scm\_ip\_restriction\_default\_action). | `bool` | `true` | no |
 | service\_bus | Shared Service Bus the app uses with its managed identity. Creates the app's own topic subscriptions and least-privilege role assignments, and sets ServiceBusConnection\_\_fullyQualifiedNamespace. Null skips it. | <pre>object({<br/>    namespace_id              = string<br/>    fully_qualified_namespace = string                     // <name>.servicebus.windows.net<br/>    sender_topics             = optional(list(string), []) // names of topics the app publishes to: Data Sender on each topic<br/>    sender_topic_ids          = optional(map(string), {})  // same, as name => topic ID, for topics created in the same apply<br/>    namespace_roles           = optional(list(string), []) // only if the app really needs namespace-wide rights<br/>    subscriptions = optional(map(object({<br/>      topic_name                                = optional(string) // topic that already exists in the namespace<br/>      topic_id                                  = optional(string) // or the topic ID, for a topic created in the same apply<br/>      sql_filter_query                          = optional(string)<br/>      requires_session                          = optional(bool, false)<br/>      max_delivery_count                        = optional(number, 10)<br/>      lock_duration                             = optional(string, "PT1M")<br/>      dead_lettering_on_message_expiration      = optional(bool, true)<br/>      dead_lettering_on_filter_evaluation_error = optional(bool, true)<br/>      batched_operations_enabled                = optional(bool, true)<br/>    })), {}) // subscriptions the app owns on existing topics: Data Receiver on each subscription<br/>  })</pre> | `null` | no |
 | service\_plan\_name | Create a service plan with this name. Leave null and set existing\_service\_plan\_id to reuse a plan. | `string` | `null` | no |
-| service\_plan\_sku | Plan SKU, e.g. Y1 (Consumption), EP1 (Elastic Premium), B1/P0v3 (Dedicated). Note: Microsoft is retiring Linux Consumption (Y1) in favour of Flex Consumption. | `string` | `"Y1"` | no |
+| service\_plan\_sku | SKU of the plan created with service\_plan\_name, e.g. EP1 (Elastic Premium) or B1/P0v3 (Dedicated). Y1 (Linux Consumption) still works, but Microsoft retires it on 30 September 2028. | `string` | `null` | no |
+| storage\_diagnostic\_logs\_enabled | Also send the blob, queue and table resource logs of the app's storage to the workspace. Metrics are always sent with diagnostics; the logs are off by default because the Functions host polls its storage all the time, which makes them large. | `bool` | `false` | no |
 | storage\_network\_rules | Storage firewall. Lock the storage to the integration subnet (service endpoints) or deny all and use private\_endpoint. Null leaves it open. | <pre>object({<br/>    default_action             = optional(string, "Deny")<br/>    bypass                     = optional(list(string), ["AzureServices"])<br/>    ip_rules                   = optional(list(string), [])<br/>    virtual_network_subnet_ids = optional(list(string), []) // e.g. the integration subnet with the Microsoft.Storage service endpoint<br/>  })</pre> | `null` | no |
 | storage\_public\_network\_access | Public network access of the app's storage account: Enabled or Disabled. Keep Enabled with storage\_network\_rules for the service endpoint setup. | `string` | `"Enabled"` | no |
 | storage\_replication\_type | Replication of the backend storage account. | `string` | `"LRS"` | no |
-| storage\_shared\_access\_key\_enabled | Keep Shared Key access on the storage account when storage\_uses\_managed\_identity is true. Some features (e.g. Consumption plan file share) still need it. | `bool` | `true` | no |
+| storage\_shared\_access\_key\_enabled | Keep Shared Key access on the storage account when storage\_uses\_managed\_identity is true. Null turns it off for Dedicated plans and keeps it for Consumption (Y1) and Elastic Premium (EP*), whose Azure Files content share has no managed identity support. Root modules that refresh the storage data plane need storage\_use\_azuread = true in the azurerm provider, or features { storage { data\_plane\_available = false } }. | `bool` | `null` | no |
 | storage\_tables | Tables to create in the app's storage account. Adds the TableStorage\_\_ServiceUri app setting. | `list(string)` | `[]` | no |
-| storage\_uses\_managed\_identity | Connect to the backend storage with the managed identity instead of an access key. Adds the needed blob, queue and table data roles. | `bool` | `false` | no |
+| storage\_uses\_managed\_identity | Connect to the backend storage (AzureWebJobsStorage) with the system-assigned identity instead of an access key. Adds Storage Blob Data Owner, Storage Queue Data Contributor and Storage Table Data Contributor on the account. Set to false to keep the old access key connection. | `bool` | `true` | no |
 | tags | Tags for all resources. | `map(string)` | `{}` | no |
 | user\_assigned\_identity\_ids | Extra user-assigned identities to attach (the system-assigned identity is always enabled). | `list(string)` | `[]` | no |
 | vnet\_integration\_enabled | Set to true when integration\_subnet\_id comes from a subnet created in the same apply. Null means: enabled when the ID is set. | `bool` | `null` | no |
@@ -138,6 +149,7 @@ module "function_app_stack" {
 | default\_hostname | n/a |
 | function\_app\_id | n/a |
 | function\_app\_name | n/a |
+| inbound\_access | How the app and its SCM (Kudu) site accept public traffic: public\_network\_access\_enabled, default\_action, scm\_uses\_main\_rules and scm\_default\_action. |
 | key\_vault\_id | ID of the Key Vault the app uses (dedicated or existing), or null. |
 | key\_vault\_uri | n/a |
 | principal\_id | Principal ID of the Function App's system-assigned identity. |
@@ -148,4 +160,6 @@ module "function_app_stack" {
 | service\_plan\_id | n/a |
 | storage\_account\_id | n/a |
 | storage\_account\_name | n/a |
+| storage\_shared\_access\_key\_enabled | Whether Shared Key (account key and SAS) authorization is enabled on the app's storage account. |
+| storage\_uses\_managed\_identity | Whether the Functions host reaches its storage with the managed identity instead of an access key. |
 <!-- END_TF_DOCS -->

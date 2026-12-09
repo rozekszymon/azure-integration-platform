@@ -49,18 +49,37 @@ run "plan_dev" {
     condition     = keys(module.publisher.service_bus_sender_role_assignment_ids) == ["orders"]
     error_message = "The publisher must get Azure Service Bus Data Sender on the orders topic."
   }
+
+  assert {
+    condition = alltrue([
+      module.publisher.storage_uses_managed_identity, module.subscriber.storage_uses_managed_identity,
+      !module.publisher.storage_shared_access_key_enabled, !module.subscriber.storage_shared_access_key_enabled,
+    ])
+    error_message = "On a Dedicated plan the Functions host must reach its storage with its managed identity, with Shared Key off."
+  }
+
+  assert {
+    condition     = module.publisher.inbound_access.default_action == "Allow" && module.publisher.inbound_access.scm_uses_main_rules && length(output.deployer_scm_sites) == 0
+    error_message = "In public mode the apps stay reachable and the SCM site follows the app's rules."
+  }
 }
 
 run "plan_prd" {
   command = plan
 
   variables {
-    environment = "prd"
+    environment               = "prd"
+    production_zone_redundant = true
   }
 
   assert {
     condition     = module.workload.sku_name == "P1v3"
     error_message = "prd should use the production plan SKU."
+  }
+
+  assert {
+    condition     = module.workload.zone_balancing_enabled
+    error_message = "prd.tfvars spreads the production plan over availability zones."
   }
 }
 
@@ -125,5 +144,22 @@ run "plan_private_endpoints" {
   assert {
     condition     = toset(keys(module.subscriber.private_endpoint_ip_addresses)) == toset(["blob", "key_vault", "queue", "sites", "table"])
     error_message = "The subscriber also needs an endpoint for its dedicated Key Vault."
+  }
+
+  assert {
+    condition = alltrue([for app in [module.publisher, module.subscriber] : (
+      app.inbound_access.default_action == "Deny" && !app.inbound_access.scm_uses_main_rules && app.inbound_access.scm_default_action == "Deny"
+    )])
+    error_message = "With private endpoints the apps and their SCM sites must deny all public traffic."
+  }
+
+  assert {
+    condition     = length(output.deployer_scm_sites) == 2
+    error_message = "Both SCM sites must be listed, so the pipeline can allow its agent for the code deploy."
+  }
+
+  assert {
+    condition     = keys(module.network[0].network_security_group_ids) == ["app", "private-endpoints"] && keys(local.subnets["private-endpoints"].security_rules) == ["allow-app-to-private-endpoints", "deny-other-vnet-inbound"]
+    error_message = "The private endpoint subnet needs its NSG, which admits only the app subnet."
   }
 }

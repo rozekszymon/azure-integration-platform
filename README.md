@@ -83,7 +83,8 @@ need full control over a single resource.
 | Terraform | >= 1.9 (tested with 1.17) |
 | hashicorp/azurerm | 5.x |
 | hashicorp/azuread | 3.x (API Management modules only) |
-| Azure/azapi | 2.x (`logic_app_trigger_http_request_data`, storage tables in `function_app_stack`) |
+| Azure/azapi | 2.x, 2.12+ for `function_app_stack` (`logic_app_trigger_http_request_data`, storage tables in `function_app_stack`) |
+| hashicorp/time | 0.12+ (`key_vault` waits for its role assignment to apply) |
 
 ## Composite modules (`terraform/modules/composite`)
 

@@ -32,14 +32,14 @@ variable "storage_replication_type" {
 
 variable "storage_uses_managed_identity" {
   type        = bool
-  description = "Connect to the backend storage with the managed identity instead of an access key. Adds the needed blob, queue and table data roles."
-  default     = false
+  description = "Connect to the backend storage (AzureWebJobsStorage) with the system-assigned identity instead of an access key. Adds Storage Blob Data Owner, Storage Queue Data Contributor and Storage Table Data Contributor on the account. Set to false to keep the old access key connection."
+  default     = true
 }
 
 variable "storage_shared_access_key_enabled" {
   type        = bool
-  description = "Keep Shared Key access on the storage account when storage_uses_managed_identity is true. Some features (e.g. Consumption plan file share) still need it."
-  default     = true
+  description = "Keep Shared Key access on the storage account when storage_uses_managed_identity is true. Null turns it off for Dedicated plans and keeps it for Consumption (Y1) and Elastic Premium (EP*), whose Azure Files content share has no managed identity support. Root modules that refresh the storage data plane need storage_use_azuread = true in the azurerm provider, or features { storage { data_plane_available = false } }."
+  default     = null
 }
 
 variable "service_plan_name" {
@@ -50,8 +50,13 @@ variable "service_plan_name" {
 
 variable "service_plan_sku" {
   type        = string
-  description = "Plan SKU, e.g. Y1 (Consumption), EP1 (Elastic Premium), B1/P0v3 (Dedicated). Note: Microsoft is retiring Linux Consumption (Y1) in favour of Flex Consumption."
-  default     = "Y1"
+  description = "SKU of the plan created with service_plan_name, e.g. EP1 (Elastic Premium) or B1/P0v3 (Dedicated). Y1 (Linux Consumption) still works, but Microsoft retires it on 30 September 2028."
+  default     = null
+
+  validation {
+    condition     = var.service_plan_name == null || var.service_plan_sku != null
+    error_message = "Set service_plan_sku together with service_plan_name. There is no default any more: Linux Consumption (Y1) retires on 30 September 2028."
+  }
 }
 
 variable "existing_service_plan_id" {
@@ -132,6 +137,43 @@ variable "ip_restrictions" {
   default     = []
 }
 
+variable "ip_restriction_default_action" {
+  type        = string
+  description = "Action for public traffic that matches no ip_restrictions rule: Allow or Deny. Null means Deny when ip_restrictions is set, else Allow. Private endpoint traffic is not subject to access restrictions, so Deny without rules makes the app reachable only through its private endpoint."
+  default     = null
+}
+
+variable "scm_use_main_ip_restriction" {
+  type        = bool
+  description = "Apply the app's access restrictions to the SCM (Kudu) site too. Set to false to give the SCM site its own rules (scm_ip_restrictions, scm_ip_restriction_default_action)."
+  default     = true
+}
+
+variable "scm_ip_restrictions" {
+  type = list(object({
+    ip_address                = optional(string),
+    service_tag               = optional(string),
+    virtual_network_subnet_id = optional(string),
+    name                      = optional(string),
+    priority                  = optional(number),
+    action                    = optional(string),
+    headers = optional(list(object({
+      x_azure_fdid      = optional(list(string)),
+      x_fd_health_probe = optional(list(string)),
+      x_forwarded_for   = optional(list(string)),
+      x_forwarded_host  = optional(list(string))
+    })))
+  }))
+  description = "Access restrictions of the SCM (Kudu) site, used when scm_use_main_ip_restriction is false."
+  default     = []
+}
+
+variable "scm_ip_restriction_default_action" {
+  type        = string
+  description = "Action for SCM traffic that matches no scm_ip_restrictions rule: Allow or Deny. Null uses the app's default action."
+  default     = null
+}
+
 variable "log_analytics_workspace_id" {
   type        = string
   description = "Send Function App diagnostics to this workspace. Null disables diagnostics."
@@ -148,6 +190,12 @@ variable "diagnostics_enabled" {
   type        = bool
   description = "Set to true when log_analytics_workspace_id comes from a resource created in the same apply. Null means: enabled when the ID is set."
   default     = null
+}
+
+variable "storage_diagnostic_logs_enabled" {
+  type        = bool
+  description = "Also send the blob, queue and table resource logs of the app's storage to the workspace. Metrics are always sent with diagnostics; the logs are off by default because the Functions host polls its storage all the time, which makes them large."
+  default     = false
 }
 
 variable "vnet_integration_enabled" {

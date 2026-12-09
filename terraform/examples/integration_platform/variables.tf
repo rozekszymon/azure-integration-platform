@@ -70,6 +70,12 @@ variable "network_address_space" {
   default     = "10.20.0.0/22"
 }
 
+variable "production_zone_redundant" {
+  type        = bool
+  description = "Spread the production plan (acc, prd) over availability zones with 3 instances. Set it before the first deployment of the environment: turning it on later replaces the plan."
+  default     = false
+}
+
 variable "non_production_plan_sku" {
   type        = string
   description = "App Service plan SKU outside production. Both function apps share this plan; B1 (one vCPU) is too slow to restart two .NET apps during a deploy, so the example uses B2."

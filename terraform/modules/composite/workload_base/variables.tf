@@ -44,8 +44,19 @@ variable "non_production_sku" {
 
 variable "production_zone_balancing" {
   type        = bool
-  description = "Spread production instances over availability zones (needs a zone-capable SKU and region)."
+  description = "Spread production instances over availability zones (Premium v2-v4 SKU in a region with zones). Turning it on for an existing plan makes azurerm replace the plan, so decide before the first deployment."
   default     = false
+}
+
+variable "production_zone_worker_count" {
+  type        = number
+  description = "Instances of a zone-balanced plan: at least 2, best a multiple of the region's zones (3 in most regions)."
+  default     = 3
+
+  validation {
+    condition     = var.production_zone_worker_count >= 2
+    error_message = "A zone-balanced plan needs at least 2 instances."
+  }
 }
 
 variable "production_autoscaling" {

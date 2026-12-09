@@ -1,7 +1,8 @@
 # Reusable workflow: one environment of a Terraform root module.
 #
-#   plan    terraform plan, summary on the run page, plan file saved as an artifact
-#   deploy  waits for approval, applies exactly the reviewed plan, then (optionally) deploys
+#   plan    terraform plan, summary on the run page, plan file stored next to the state
+#           (plans/<state key>/<run>.tar in the state container), never as a workflow artifact
+#   deploy  waits for approval, applies exactly the reviewed plan, deletes it, then (optionally) deploys
 #           function app packages built earlier in the caller, using names from terraform output
 #
 # Approvals come from GitHub Environments: plan runs in "<environment>-plan" (no reviewers),
@@ -48,7 +49,8 @@ on:
       open_data_plane_firewalls:
         description: >-
           Add the runner's public IP to the storage and Key Vault firewalls listed in the root module's
-          deployer_firewalls output for the deploy job, and remove it in an always-run cleanup step.
+          deployer_firewalls output for the deploy job, and to the SCM (Kudu) sites in deployer_scm_sites for the
+          code deploy, and remove it in an always-run cleanup step.
           For hosted runners; in production prefer an agent inside the network (docs/networking.md).
         type: boolean
         default: false
@@ -69,7 +71,9 @@ on:
         type: string
         default: "prd"
       plan_retention_days:
-        description: Days to keep the plan artifact. A plan file can contain secrets, so keep it short.
+        description: >-
+          Not used any more: the plan is stored in the state container and deleted after apply; a lifecycle rule
+          removes plans that were never applied (docs/setup/README.md). Kept so existing callers keep working.
         type: number
         default: 3
     outputs:
@@ -97,6 +101,7 @@ jobs:
     environment: ${{ inputs.environment }}-plan
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
+      plan_blob: ${{ steps.store.outputs.blob }}
     env:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
@@ -154,7 +159,12 @@ jobs:
         if: inputs.tf_vars != ''
         env:
           TF_VARS: ${{ inputs.tf_vars }}
-        run: jq -r 'to_entries[] | "TF_VAR_\(.key)=\(.value | tostring)"' <<<"$TF_VARS" >> "$GITHUB_ENV"
+        # Variable names are checked and values written with a random delimiter, so a value cannot add variables.
+        run: |
+          jq -e 'all(keys[]; test("^[A-Za-z_][A-Za-z0-9_]*$"))' <<<"$TF_VARS" >/dev/null \
+            || { echo "::error::tf_vars keys must be Terraform variable names."; exit 1; }
+          delimiter="TFVAR_$(openssl rand -hex 8)"
+          jq -r --arg d "$delimiter" 'to_entries[] | "TF_VAR_\(.key)<<\($d)\n\(.value | tostring)\n\($d)"' <<<"$TF_VARS" >> "$GITHUB_ENV"
 
       - name: terraform plan
         id: plan
@@ -167,22 +177,37 @@ jobs:
           set -e
           [ "$code" -eq 1 ] && exit 1
           echo "has_changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Addresses and actions only: attribute values (resource IDs with subscription IDs) stay out of the summary.
           {
             echo "### terraform plan: $ENVIRONMENT"
             echo '```'
-            terraform show -no-color tfplan | grep -E '^ *[-+~] |^Plan:|^No changes' | tail -n 300
+            terraform show -json tfplan | jq -r '
+              [.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] as $changes
+              | ($changes[] | "\(.change.actions | join("/"))  \(.address)"),
+                "\($changes | length) resource changes"' | tail -n 300
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: azure/login@v3
         if: steps.plan.outputs.has_changes == 'true' && inputs.apply
         with:
-          name: tfplan-${{ inputs.environment }}
-          path: |
-            ${{ inputs.working_directory }}/tfplan
-            ${{ inputs.working_directory }}/.terraform.lock.hcl
-          include-hidden-files: true
-          retention-days: ${{ inputs.plan_retention_days }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      # A plan file holds secret values in cleartext. It goes next to the state (Entra ID only), never into a
+      # workflow artifact, which anyone with read access to the repository can download.
+      - name: Store the plan in the state container
+        id: store
+        if: steps.plan.outputs.has_changes == 'true' && inputs.apply
+        run: |
+          key="${STATE_KEY:-$(basename "$WORKDIR")-$ENVIRONMENT.tfstate}"
+          blob="plans/${key%.tfstate}/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
+          tar -cf "$RUNNER_TEMP/plan.tar" tfplan .terraform.lock.hcl
+          az storage blob upload --auth-mode login --account-name "$TFSTATE_STORAGE_ACCOUNT" \
+            --container-name "$TFSTATE_CONTAINER" --name "$blob" --file "$RUNNER_TEMP/plan.tar" --overwrite -o none
+          rm -f "$RUNNER_TEMP/plan.tar" tfplan
+          echo "blob=$blob" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: deploy (${{ inputs.environment }})
@@ -214,11 +239,23 @@ jobs:
           terraform_version: ${{ inputs.terraform_version }}
           terraform_wrapper: false
 
-      - uses: actions/download-artifact@v8
-        if: inputs.apply && needs.plan.outputs.has_changes == 'true'
+      - uses: azure/login@v3
+        if: (inputs.apply && needs.plan.outputs.has_changes == 'true') || inputs.function_apps != '' || inputs.open_data_plane_firewalls
         with:
-          name: tfplan-${{ inputs.environment }}
-          path: ${{ inputs.working_directory }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The reviewed plan and its lock file, before init so init uses the same provider versions.
+      - name: Fetch the reviewed plan
+        if: inputs.apply && needs.plan.outputs.has_changes == 'true'
+        env:
+          PLAN_BLOB: ${{ needs.plan.outputs.plan_blob }}
+        run: |
+          az storage blob download --auth-mode login --account-name "$TFSTATE_STORAGE_ACCOUNT" \
+            --container-name "$TFSTATE_CONTAINER" --name "$PLAN_BLOB" --file "$RUNNER_TEMP/plan.tar" -o none
+          tar -xf "$RUNNER_TEMP/plan.tar"
+          rm -f "$RUNNER_TEMP/plan.tar"
 
       - name: terraform init
         run: |
@@ -229,13 +266,6 @@ jobs:
             -backend-config="key=${STATE_KEY:-$(basename "$WORKDIR")-$ENVIRONMENT.tfstate}" \
             -backend-config="use_azuread_auth=true"
 
-      - uses: azure/login@v3
-        if: inputs.function_apps != '' || inputs.open_data_plane_firewalls
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
-
       # Only around apply: the plan ran with the firewalls closed, so the IP never shows up as drift.
       - name: Open data-plane firewalls for this runner
         if: inputs.open_data_plane_firewalls
@@ -244,7 +274,9 @@ jobs:
       # Applies exactly what was reviewed. Terraform refuses a stale plan if the state changed since.
       - name: terraform apply
         if: inputs.apply && needs.plan.outputs.has_changes == 'true'
-        run: terraform apply tfplan
+        run: |
+          terraform apply tfplan
+          rm -f tfplan
 
       - name: terraform output
         id: outputs
@@ -256,6 +288,11 @@ jobs:
         with:
           pattern: app-*
           path: ${{ runner.temp }}/apps
+
+      # After apply, which would otherwise reset the SCM rules of an app whose site config it changes.
+      - name: Open SCM sites for this runner
+        if: inputs.function_apps != '' && inputs.open_data_plane_firewalls
+        run: '"$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" open-scm'
 
       - name: Deploy function apps
         if: inputs.function_apps != ''
@@ -274,6 +311,21 @@ jobs:
               --src "$APPS_DIR/$artifact.zip" --build-remote false --timeout 600
           done
 
-      - name: Close data-plane firewalls for this runner
+      - name: Close data-plane firewalls and SCM sites for this runner
         if: always() && inputs.open_data_plane_firewalls
-        run: '"$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" close'
+        run: |
+          status=0
+          "$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" close-scm || status=1
+          "$GITHUB_WORKSPACE/pipelines/scripts/deployer-firewall.sh" close || status=1
+          exit $status
+
+      # A plan is applied once. Plans of rejected or expired runs are removed by the lifecycle rule (docs/setup).
+      - name: Delete the stored plan
+        if: always() && inputs.apply && needs.plan.outputs.has_changes == 'true'
+        env:
+          PLAN_BLOB: ${{ needs.plan.outputs.plan_blob }}
+        run: |
+          rm -f tfplan
+          az storage blob delete --auth-mode login --account-name "$TFSTATE_STORAGE_ACCOUNT" \
+            --container-name "$TFSTATE_CONTAINER" --name "$PLAN_BLOB" -o none \
+            || echo "::warning::Could not delete $PLAN_BLOB; the lifecycle rule removes it later."

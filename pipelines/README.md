@@ -39,7 +39,7 @@ Source: [terraform-pipelines.drawio](../docs/diagrams/terraform-pipelines.drawio
 | [`azure-devops/templates/terraform-cli.yml`](azure-devops/templates/terraform-cli.yml) | Runs a Terraform script as an ARM service connection (OIDC with token refresh) |
 | [`azure-devops/templates/terraform-install.yml`](azure-devops/templates/terraform-install.yml) | Installs an exact Terraform version and checks its SHA256 |
 | [`azure-devops/examples/integration-platform/`](azure-devops/examples/integration-platform/) | Example `pipeline.yml` and `application.yml` step template |
-| [`scripts/deployer-firewall.sh`](scripts/deployer-firewall.sh) | Adds the agent IP to the storage and Key Vault firewalls in the `deployer_firewalls` output around apply, then removes it |
+| [`scripts/deployer-firewall.sh`](scripts/deployer-firewall.sh) | Adds the agent IP to the storage and Key Vault firewalls in the `deployer_firewalls` output around apply, and to the SCM sites in `deployer_scm_sites` around the code deploy, then removes it |
 
 The examples deploy [`terraform/examples/integration_platform`](../terraform/examples/integration_platform),
 which has a partial `backend "azurerm" {}` block and `environments/{dev,tst,acc,prd}.tfvars`.
@@ -79,7 +79,9 @@ Source: [pipeline-identity.drawio](../docs/diagrams/pipeline-identity.drawio).
 3. Secret Terraform variables: one secret `TF_VARS_JSON` in `<env>-plan`, for example
    `{"external_api_client_secret": "..."}`. Each key becomes `TF_VAR_<key>` for the plan and every
    value is masked in logs. Apply does not need it: the values are inside the plan file, which is why
-   the plan artifact is kept for 3 days only.
+   the plan is never a workflow artifact. It is stored next to the state (`plans/<state key>/<run>.tar`,
+   Entra ID only) and deleted after apply; see the lifecycle rule in [docs/setup](../docs/setup/README.md#1-terraform-state-storage).
+   The run summary lists only the resource addresses and actions, no attribute values.
 4. Copy [`github/deploy-integration-platform.yml`](github/deploy-integration-platform.yml) to
    `.github/workflows/` and pin the reusable workflow to a tag or commit SHA.
 
@@ -89,6 +91,8 @@ Pull requests get a plan for `dev` in the run summary. Pushes to `main` go throu
 Behind a storage or Key Vault firewall (`network_mode` other than `public`), set
 `open_data_plane_firewalls: true`: the deploy job allows the runner's public IP on the firewalls listed in the
 root module's `deployer_firewalls` output just before `terraform apply` and removes it in an always-run step.
+For the code deploy it also allows the IP on the SCM (Kudu) sites in `deployer_scm_sites` (with
+`network_mode = private_endpoints` the apps deny all public traffic), after apply, and removes that rule as well.
 In Azure DevOps the same switch is `OpenDataPlaneFirewalls`, and non-secret variables such as `network_mode` go in `TfVars`. Production setups should run the agent inside the
 network instead: see [docs/networking.md](../docs/networking.md).
 
