@@ -4,6 +4,10 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Docs: [docs/testing/live-tests.md](docs/testing/live-tests.md) lists every live test on Azure and what it
+  verified; [docs/standards/microsoft.md](docs/standards/microsoft.md) maps the repository to Microsoft's guidance
+  (Azure Pipelines security, Well-Architected Framework, cloud security benchmark, Azure Verified Modules) with what
+  is still open. README section *Tested on real Azure*.
 - Tested live in Azure DevOps on `dev`, `network_mode` `public` then `private_endpoints`: plans written to and
   removed from the state container (also after a failed apply), both hosts running on managed identity storage with
   Shared Key off, 200 orders published and drained without dead letters, in `private_endpoints` both apps and SCM
