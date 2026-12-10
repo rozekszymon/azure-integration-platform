@@ -4,6 +4,11 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Tested live in Azure DevOps on `dev`, `network_mode` `public` then `private_endpoints`: plans written to and
+  removed from the state container (also after a failed apply), both hosts running on managed identity storage with
+  Shared Key off, 200 orders published and drained without dead letters, in `private_endpoints` both apps and SCM
+  sites answer 403 from the internet while the pipeline deployed the code through a temporary SCM rule, no IP rules
+  left behind. Lessons: `docs/lessons/README.md`.
 - Plans no longer leave the state container. Both pipelines store the plan file next to the state
   (`plans/<state key>/<run>.tar`, Entra ID only) instead of a workflow or pipeline artifact, because a plan holds
   secret values in cleartext and anyone with read access to a public repository can download its artifacts. The
