@@ -163,12 +163,29 @@ Every change that deploys is planned, approved, applied and destroyed on a real 
 GitHub Actions and Azure DevOps pipelines, on top of the mocked `terraform test` in CI.
 The full list with what each run verified: [docs/testing/live-tests.md](docs/testing/live-tests.md).
 
-| Date | Pipeline | Verified |
-| --- | --- | --- |
-| 2026-12-10 | Azure DevOps | `public` and `private_endpoints`: plans kept next to the state, managed identity storage, apps and SCM closed to the internet, clean destroy |
-| 2026-12-09 | Azure DevOps | Pipeline identity limited to the role catalogue by the RBAC condition |
-| 2026-12-08 | GitHub Actions, Azure DevOps | Service endpoints and private endpoints with private DNS, temporary firewall opening for the agent |
-| 2026-12-06 | GitHub Actions | 10,000 orders through Service Bus, every message verified |
+**Latest live run: 2026-12-10, Azure DevOps, `dev`, `network_mode` `public` and `private_endpoints`**
+
+- ✅ Plan → approval → apply of the reviewed plan → app deploy → `terraform destroy`, from a feature branch
+- ✅ The plan file stays next to the state and is deleted after apply, also after a failed one; never a pipeline artifact
+- ✅ Both Function App hosts reach their storage with the managed identity, Shared Key off
+- ✅ 200 orders published to the topic and drained by the subscriber, 0 dead letters
+- ✅ `private_endpoints`: Service Bus Premium, Key Vault and storage behind private endpoints with private DNS
+- ✅ `private_endpoints`: both apps and their SCM (Kudu) sites answer 403 from the internet
+- ✅ Code deployed through a temporary SCM rule for the agent, 0 firewall and access rules left afterwards
+- ✅ `terraform destroy` removed all 87 resources, nothing left behind
+
+**Earlier live runs**
+
+- ✅ 2026-12-09, Azure DevOps: the pipeline identity can assign only the 8 catalogue roles, only to groups and service principals
+- ✅ 2026-12-08, GitHub Actions and Azure DevOps: `service_endpoints` and `private_endpoints`, temporary firewall opening for the agent
+- ✅ 2026-12-07, Azure DevOps: first end-to-end run of the stage templates
+- ✅ 2026-12-06, GitHub Actions: 10,000 orders through Service Bus, every message verified
+
+**Not tested live yet**
+
+- ⏳ `acc` and `prd` (zone-redundant plan, resource locks)
+- ⏳ GitHub Actions deploy job of the current pipeline version (runs from `main` after merge)
+- ⏳ Message flow in `private_endpoints` mode (needs a client inside the virtual network)
 
 How the repository measures up against Microsoft's own guidance (Azure Pipelines security, Well-Architected
 Framework, Microsoft cloud security benchmark, Azure Verified Modules), including what is still open:
