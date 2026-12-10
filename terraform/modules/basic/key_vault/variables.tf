@@ -78,6 +78,12 @@ variable "current_principal_type" {
   }
 }
 
+variable "role_propagation_wait" {
+  type        = string
+  description = "How long to wait after the deployer's Key Vault Secrets Officer assignment is created, so a secret written right after it does not fail with 403 (Azure RBAC can take up to 10 minutes). A duration such as \"60s\" or \"2m\"."
+  default     = "60s"
+}
+
 variable "secret_principal_type" {
   type        = string
   description = "Principal type of every ID in secret_readers and secret_administrators (RBAC). Give roles to groups, not to users: the role catalogue and the pipeline identity's condition only allow Group and ServicePrincipal."

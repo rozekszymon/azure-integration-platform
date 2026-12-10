@@ -30,12 +30,14 @@ module "key_vault" {
 | ---- | ------- |
 | terraform | >= 1.9 |
 | azurerm | >= 5.0, < 6.0 |
+| time | >= 0.12, < 1.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
 | azurerm | >= 5.0, < 6.0 |
+| time | >= 0.12, < 1.0 |
 
 ## Modules
 
@@ -52,6 +54,7 @@ module "key_vault" {
 | [azurerm_role_assignment.current_principal](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
 | [azurerm_role_assignment.secret_administrators](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
 | [azurerm_role_assignment.secret_readers](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
+| [time_sleep.current_principal_propagation](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 | [azurerm_monitor_diagnostic_categories.diagnostic_categories](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/monitor_diagnostic_categories) | data source |
 
@@ -71,6 +74,7 @@ module "key_vault" {
 | network\_acls | Optional network ACLs for the Key Vault. Leave null to keep the firewall open. | <pre>object({<br/>    bypass                     = optional(string, "AzureServices")<br/>    default_action             = optional(string, "Deny")<br/>    ip_rules                   = optional(list(string), [])<br/>    virtual_network_subnet_ids = optional(list(string), [])<br/>  })</pre> | `null` | no |
 | public\_network\_access\_enabled | Whether public network access is allowed for this Key Vault. | `bool` | `true` | no |
 | purge\_protection\_enabled | Enables purge protection for key vault. Cannot be undone! | `bool` | `false` | no |
+| role\_propagation\_wait | How long to wait after the deployer's Key Vault Secrets Officer assignment is created, so a secret written right after it does not fail with 403 (Azure RBAC can take up to 10 minutes). A duration such as "60s" or "2m". | `string` | `"60s"` | no |
 | secret\_administrators | Object IDs that get full secret permissions. Uses access policies, or the "Key Vault Secrets Officer" role when RBAC is enabled. Do not include the deployer here when add\_current\_principal\_as\_administrator is true. | `list(string)` | `[]` | no |
 | secret\_principal\_type | Principal type of every ID in secret\_readers and secret\_administrators (RBAC). Give roles to groups, not to users: the role catalogue and the pipeline identity's condition only allow Group and ServicePrincipal. | `string` | `"Group"` | no |
 | secret\_readers | Object IDs that get read access to secrets (Get, List). Uses access policies, or the "Key Vault Secrets User" role when RBAC is enabled. | `list(string)` | `[]` | no |

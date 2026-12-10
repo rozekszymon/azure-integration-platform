@@ -4,6 +4,55 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Docs: [docs/testing/live-tests.md](docs/testing/live-tests.md) lists every live test on Azure and what it
+  verified; [docs/standards/microsoft.md](docs/standards/microsoft.md) maps the repository to Microsoft's guidance
+  (Azure Pipelines security, Well-Architected Framework, cloud security benchmark, Azure Verified Modules) with what
+  is still open. README section *Tested on real Azure*.
+- Tested live in Azure DevOps on `dev`, `network_mode` `public` then `private_endpoints`: plans written to and
+  removed from the state container (also after a failed apply), both hosts running on managed identity storage with
+  Shared Key off, 200 orders published and drained without dead letters, in `private_endpoints` both apps and SCM
+  sites answer 403 from the internet while the pipeline deployed the code through a temporary SCM rule, no IP rules
+  left behind. Lessons: `docs/lessons/README.md`.
+- Plans no longer leave the state container. Both pipelines store the plan file next to the state
+  (`plans/<state key>/<run>.tar`, Entra ID only) instead of a workflow or pipeline artifact, because a plan holds
+  secret values in cleartext and anyone with read access to a public repository can download its artifacts. The
+  deploy job fetches it before `terraform init` (same lock file), applies it and deletes it; a lifecycle rule on
+  `tfstate/plans/` removes plans that were never applied (`docs/setup/README.md`). The plan identity needs write
+  access to the state container. Azure DevOps still publishes the readable `plan.txt` (artifact `plan_<stage>`).
+  `terraform-deploy` input `plan_retention_days` is no longer used.
+- GitHub run summary lists only resource addresses and actions, no attribute values. `tf_vars` keys must be
+  variable names and values are written to `GITHUB_ENV` with a random delimiter.
+- Breaking: `function_app_stack` connects the Functions host to its storage with the managed identity by default
+  (`storage_uses_managed_identity = true`, Storage Blob Data Owner, Queue and Table Data Contributor). Shared Key is
+  off on Dedicated plans and stays on for Consumption and Elastic Premium (Azure Files content share);
+  `storage_shared_access_key_enabled` defaults to null for that choice. Set `storage_uses_managed_identity = false`
+  to keep the access key. Root modules that refresh the storage data plane need `storage_use_azuread = true` or
+  `data_plane_available = false`.
+- `function_app_linux` and `function_app_stack` control the SCM (Kudu) site: `scm_use_main_ip_restriction`
+  (default true, so the SCM site follows the app's access restrictions), `scm_ip_restrictions`,
+  `scm_ip_restriction_default_action`, and `function_app_stack` takes `ip_restriction_default_action`. New output
+  `inbound_access`. Fixes `ip_restrictions` without `headers`, which failed with a null `for_each`.
+- Example, `network_mode = private_endpoints`: both apps and their SCM sites deny all public traffic (private
+  endpoint traffic is not subject to access restrictions), and the private endpoint subnet's NSG admits only the
+  app subnet on 443 and 5671-5672. New output `deployer_scm_sites`; the pipelines allow the agent IP on those SCM
+  sites for the code deploy only (`deployer-firewall.sh open-scm|close-scm`). Callers of the publisher, such as the
+  load test, must run inside the network in that mode.
+- Breaking: `function_app_stack.service_plan_sku` has no default any more (was `Y1`; Linux Consumption retires on
+  30 September 2028) and is required with `service_plan_name`. Consumption detection is case-insensitive
+  everywhere. `TableStorage__ServiceUri` comes from the account's table endpoint. The app's storage sends metrics
+  to the workspace when diagnostics are on; resource logs with `storage_diagnostic_logs_enabled`.
+- `function_app_stack` and the example require `Azure/azapi >= 2.12` for the `moved` block from
+  `azurerm_storage_table`. Run a plan before applying it to an environment that already has tables.
+- `key_vault` waits `role_propagation_wait` (default 60 s) after creating the deployer's Secrets Officer assignment,
+  so the first secret write does not fail with 403. Adds the `hashicorp/time` provider to `key_vault`,
+  `integration_landing_zone`, `function_app_stack` and the example.
+- `integration_landing_zone`: `service_bus_queues` and `service_bus_topics` are typed like `service_bus_messaging`.
+- `workload_base`: `production_zone_worker_count` (default 3) sets the instances of a zone-balanced plan, new output
+  `zone_balancing_enabled`. The example's `prd.tfvars` turns on `production_zone_redundant`; azurerm replaces a plan
+  when zone balancing is turned on later.
+- `delegate-role-assignments.sh` and `.ps1` check the actions of every unconditioned role on the identity, custom
+  roles included (role assignment or role definition write, elevate access), not only three role names.
+
 - Least-privilege role assignment by the pipelines, tested live on Azure: the pipeline identity holds *Role Based
   Access Control Administrator* with Microsoft's *Constrain roles and principal types* condition (add and remove),
   limited to the 8 data roles of the new role catalogue (`terraform/modules/basic/role_catalogue/roles.json`) and to

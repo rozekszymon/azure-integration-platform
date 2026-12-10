@@ -5,6 +5,7 @@
 locals {
   is_production_like = contains(var.production_environments, var.environment)
   sku_name           = local.is_production_like ? var.production_sku : var.non_production_sku
+  zone_balanced      = local.is_production_like && var.production_zone_balancing
 }
 
 module "resource_group" {
@@ -24,7 +25,8 @@ module "service_plan" {
   resource_group_name      = module.resource_group.name
   os_type                  = var.os_type
   sku_name                 = local.sku_name
-  zone_balancing_enabled   = local.is_production_like && var.production_zone_balancing
+  zone_balancing_enabled   = local.zone_balanced
+  worker_count             = local.zone_balanced ? var.production_zone_worker_count : null
   enable_autoscaling       = local.is_production_like && var.production_autoscaling
   minimum_scaling_capacity = var.autoscale_minimum
   default_scaling_capacity = var.autoscale_minimum

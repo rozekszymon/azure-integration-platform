@@ -32,6 +32,21 @@ output "storage_account_name" {
   value = module.storage_account.name
 }
 
+output "storage_uses_managed_identity" {
+  description = "Whether the Functions host reaches its storage with the managed identity instead of an access key."
+  value       = var.storage_uses_managed_identity
+}
+
+output "storage_shared_access_key_enabled" {
+  description = "Whether Shared Key (account key and SAS) authorization is enabled on the app's storage account."
+  value       = local.storage_shared_access_key_enabled
+}
+
+output "inbound_access" {
+  description = "How the app and its SCM (Kudu) site accept public traffic: public_network_access_enabled, default_action, scm_uses_main_rules and scm_default_action."
+  value       = module.function_app.inbound_access
+}
+
 output "resource_group_name" {
   value = local.resource_group_name
 }

@@ -46,8 +46,10 @@ The output above is the real output of the example test in the [terraform workfl
 - **No secrets anywhere:** managed identities and least-privilege roles per topic and subscription instead of
   connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
 - **Tested before it touches Azure:** `terraform test` with mocked providers in CI on every pull request.
-- **Proven on real Azure:** sample .NET 10 publisher and subscriber function apps and a Service Bus load test;
-  the [lessons](docs/lessons/README.md) are written as rules with the numbers behind them.
+- **Proven on real Azure:** sample .NET 10 publisher and subscriber function apps and a Service Bus load test, with
+  every live run listed in [docs/testing](docs/testing/live-tests.md); the [lessons](docs/lessons/README.md) are written
+  as rules with the numbers behind them, and [docs/standards](docs/standards/microsoft.md) maps the repository to
+  Microsoft's guidance.
 - **Claude Code skills** that teach an AI agent these conventions: `npx skills add rozekszymon/azure-integration-platform`.
   For C#, Functions messaging, APIs and tests, see [claude-skills](https://github.com/rozekszymon/claude-skills).
 
@@ -83,7 +85,8 @@ need full control over a single resource.
 | Terraform | >= 1.9 (tested with 1.17) |
 | hashicorp/azurerm | 5.x |
 | hashicorp/azuread | 3.x (API Management modules only) |
-| Azure/azapi | 2.x (`logic_app_trigger_http_request_data`, storage tables in `function_app_stack`) |
+| Azure/azapi | 2.x, 2.12+ for `function_app_stack` (`logic_app_trigger_http_request_data`, storage tables in `function_app_stack`) |
+| hashicorp/time | 0.12+ (`key_vault` waits for its role assignment to apply) |
 
 ## Composite modules (`terraform/modules/composite`)
 
@@ -153,6 +156,23 @@ The condition is built from the catalogue by
 [`scripts/setup/delegate-role-assignments.sh`](scripts/setup/delegate-role-assignments.sh)
 (PowerShell: [`delegate-role-assignments.ps1`](scripts/setup/delegate-role-assignments.ps1)). Roles, risks and Microsoft references:
 [docs/security/role-assignments.md](docs/security/role-assignments.md).
+
+## Tested on real Azure
+
+Every change that deploys is planned, approved, applied and destroyed on a real subscription through the same
+GitHub Actions and Azure DevOps pipelines, on top of the mocked `terraform test` in CI.
+The full list with what each run verified: [docs/testing/live-tests.md](docs/testing/live-tests.md).
+
+| Date | Pipeline | Verified |
+| --- | --- | --- |
+| 2026-12-10 | Azure DevOps | `public` and `private_endpoints`: plans kept next to the state, managed identity storage, apps and SCM closed to the internet, clean destroy |
+| 2026-12-09 | Azure DevOps | Pipeline identity limited to the role catalogue by the RBAC condition |
+| 2026-12-08 | GitHub Actions, Azure DevOps | Service endpoints and private endpoints with private DNS, temporary firewall opening for the agent |
+| 2026-12-06 | GitHub Actions | 10,000 orders through Service Bus, every message verified |
+
+How the repository measures up against Microsoft's own guidance (Azure Pipelines security, Well-Architected
+Framework, Microsoft cloud security benchmark, Azure Verified Modules), including what is still open:
+[docs/standards/microsoft.md](docs/standards/microsoft.md).
 
 ## Basic modules (`terraform/modules/basic`)
 

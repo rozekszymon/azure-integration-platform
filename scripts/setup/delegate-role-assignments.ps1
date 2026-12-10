@@ -6,7 +6,7 @@
   "Constrain roles and principal types", built from the role catalogue
   (terraform/modules/basic/role_catalogue/roles.json): add and remove role assignments only for the catalogue
   roles, only for Group or ServicePrincipal. Creates the assignment or replaces its condition, then fails if
-  the identity still holds Owner, User Access Administrator or an unconditioned RBAC Administrator.
+  any role without a condition (built-in or custom) still lets the identity assign roles.
   https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types
 
 .EXAMPLE
@@ -57,11 +57,28 @@ if ($null -eq $existing) {
   Write-Host 'Updated the condition of the existing Role Based Access Control Administrator assignment.'
 }
 
-# The identity must not hold a role that can assign roles without this condition.
-$risky = az role assignment list --assignee $SpObjectId --all --include-inherited `
-  --query "[?roleDefinitionName=='Owner' || roleDefinitionName=='User Access Administrator' || (roleDefinitionName=='Role Based Access Control Administrator' && condition==null)].[roleDefinitionName, scope]" -o tsv
+# The identity must not hold, without a condition, any role (built-in or custom) whose actions allow assigning
+# roles, editing role definitions or elevating access.
+$targets = 'microsoft.authorization/roleassignments/write', 'microsoft.authorization/roledefinitions/write',
+  'microsoft.authorization/elevateaccess/action'
+function Test-ActionPattern([string] $Pattern, [string] $Action) {
+  $regex = '^' + [regex]::Escape($Pattern.ToLowerInvariant()).Replace('\*', '.*') + '$'
+  return $Action -match $regex
+}
+$assignments = az role assignment list --assignee $SpObjectId --all --include-inherited -o json | ConvertFrom-Json
+$risky = foreach ($assignment in $assignments | Where-Object { $null -eq $_.condition }) {
+  $permissions = az role definition list --name ($assignment.roleDefinitionId -split '/')[-1] --query '[0].permissions' -o json | ConvertFrom-Json
+  $grants = foreach ($permission in $permissions) {
+    foreach ($target in $targets) {
+      $allowed = @($permission.actions | Where-Object { Test-ActionPattern $_ $target }).Count -gt 0
+      $excluded = @($permission.notActions | Where-Object { Test-ActionPattern $_ $target }).Count -gt 0
+      if ($allowed -and -not $excluded) { $target }
+    }
+  }
+  if ($grants) { "$($assignment.roleDefinitionName)`t$($assignment.scope)`t$(($grants | Select-Object -Unique) -join ', ')" }
+}
 if ($risky) {
-  Write-Warning "The identity can still assign any role through:`n$risky"
+  Write-Warning "The identity can still assign roles without the condition through:`n$($risky -join "`n")"
   exit 2
 }
-Write-Host 'Check passed: no Owner, User Access Administrator or unconditioned RBAC Administrator on this identity.'
+Write-Host 'Check passed: no role without a condition lets this identity assign roles, edit role definitions or elevate access.'

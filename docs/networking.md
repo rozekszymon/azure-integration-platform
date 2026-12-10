@@ -66,9 +66,10 @@ What changes per mode:
 | Subnets | `snet-app` (`/26`, delegated, service endpoints ServiceBus, Storage, KeyVault) | `snet-app` (`/26`, delegated) and `snet-private-endpoints` (`/26`) |
 | Service Bus | Premium, firewall: default Deny, allow `snet-app` | Premium, private endpoint `namespace`, public access off |
 | Shared Key Vault | Firewall: default Deny, allow `snet-app` | Private endpoint `vault`, public access off |
-| App storage | Firewall: default Deny, allow `snet-app` | Firewall: default Deny, private endpoints `blob`, `queue`, `table` |
-| Function Apps | VNet integration on `snet-app`, all outbound traffic routed through it | Same, plus a private endpoint `sites` for inbound traffic |
+| App storage | Firewall: default Deny, allow `snet-app`; host connects with its managed identity, Shared Key off | Firewall: default Deny, private endpoints `blob`, `queue`, `table`; managed identity, Shared Key off |
+| Function Apps | VNet integration on `snet-app`, all outbound traffic routed through it | Same, plus a private endpoint `sites`; app and SCM (Kudu) site deny all public traffic |
 | Private DNS zones | none | `key_vault`, `service_bus`, `blob`, `queue`, `table`, `sites` |
+| NSG on `snet-private-endpoints` | none (no subnet) | Inbound only from `snet-app` on 443 and 5671-5672, the rest of the VNet denied |
 
 ## Rules that make it work
 
@@ -89,6 +90,15 @@ What changes per mode:
 - **Keep `private_endpoint_network_policies = Enabled`** on the private endpoint subnet if the NSG should also
   filter traffic to the endpoints
   ([Manage network policies for private endpoints](https://learn.microsoft.com/azure/private-link/disable-private-endpoint-network-policy)).
+  The example admits only the app subnet (HTTPS and AMQP) and denies the rest of the VNet; add the hub or
+  on-premises ranges to `security_rules` when clients there must reach the endpoints.
+- **A private endpoint does not close the public one.** Microsoft: *"Private endpoints and public access can
+  coexist on an app"*, and access restrictions *"aren't evaluated for traffic through the private endpoint"*
+  ([private endpoints for apps](https://learn.microsoft.com/azure/app-service/networking/private-endpoint)). With
+  `private_endpoints` the example sets `ip_restriction_default_action = "Deny"` without rules, so public traffic is
+  refused and the private endpoint still works, and gives the SCM (Kudu) site its own deny-all rules
+  (`scm_use_main_ip_restriction = false`). Clients such as the load test must then run inside the network. Once the
+  pipeline agent runs inside the network too, set `public_network_access_enabled = false` instead.
 - **The deployer must still reach the data plane it writes to.** Terraform writes Key Vault secrets through the
   Key Vault data plane, so a vault that only accepts the private endpoint also needs the pipeline agent inside the
   network (a self-hosted runner or a [Managed DevOps Pool](https://learn.microsoft.com/azure/devops/managed-devops-pools/overview)).
@@ -103,7 +113,9 @@ What changes per mode:
   `deploy-example` for the networked modes) or `OpenDataPlaneFirewalls` (Azure DevOps), the deploy job adds the
   runner's public IP to every storage account and Key Vault in the root module's `deployer_firewalls` output
   right before `terraform apply`, and removes it in a cleanup step that also runs when apply fails
-  ([`pipelines/scripts/deployer-firewall.sh`](../pipelines/scripts/deployer-firewall.sh)). The plan runs with
+  ([`pipelines/scripts/deployer-firewall.sh`](../pipelines/scripts/deployer-firewall.sh)). For the code deploy it
+  also allows the IP on the SCM sites in `deployer_scm_sites`, after apply (an apply that changes an app's site
+  config resets its SCM rules), and removes that rule too. The plan runs with
   the firewalls closed, so the IP never appears as drift. Limits: it opens only firewalls that already exist
   in the state (a firewall created in the same run stays closed, which is why tables go through Azure Resource
   Manager), and it can't help a service whose public network access is off (private endpoints only).

@@ -40,6 +40,8 @@ resource "azurerm_linux_function_app" "function_app" {
     http2_enabled                          = true
     application_insights_connection_string = var.application_insights_connection_string
     ip_restriction_default_action          = var.ip_restriction_default_action
+    scm_use_main_ip_restriction            = var.scm_use_main_ip_restriction
+    scm_ip_restriction_default_action      = local.scm_ip_restriction_default_action
 
     dynamic "application_stack" {
       for_each = local.application_stack == null ? [] : [local.application_stack]
@@ -66,7 +68,32 @@ resource "azurerm_linux_function_app" "function_app" {
         action                    = ip_restriction.value.action
 
         dynamic "headers" {
-          for_each = ip_restriction.value.headers
+          for_each = ip_restriction.value.headers == null ? [] : ip_restriction.value.headers
+
+          content {
+            x_azure_fdid      = headers.value.x_azure_fdid
+            x_fd_health_probe = headers.value.x_fd_health_probe
+            x_forwarded_for   = headers.value.x_forwarded_for
+            x_forwarded_host  = headers.value.x_forwarded_host
+          }
+        }
+      }
+    }
+
+    // The SCM (Kudu) site takes deployments, so it is never left open by accident.
+    dynamic "scm_ip_restriction" {
+      for_each = var.scm_use_main_ip_restriction ? [] : var.scm_ip_restrictions
+
+      content {
+        ip_address                = scm_ip_restriction.value.ip_address
+        service_tag               = scm_ip_restriction.value.service_tag
+        virtual_network_subnet_id = scm_ip_restriction.value.virtual_network_subnet_id
+        name                      = scm_ip_restriction.value.name
+        priority                  = scm_ip_restriction.value.priority
+        action                    = scm_ip_restriction.value.action
+
+        dynamic "headers" {
+          for_each = scm_ip_restriction.value.headers == null ? [] : scm_ip_restriction.value.headers
 
           content {
             x_azure_fdid      = headers.value.x_azure_fdid
@@ -103,6 +130,11 @@ resource "azurerm_linux_function_app" "function_app" {
    */
   lifecycle {
     ignore_changes = [virtual_network_subnet_id]
+
+    precondition {
+      condition     = !var.scm_use_main_ip_restriction || length(var.scm_ip_restrictions) == 0
+      error_message = "scm_ip_restrictions only apply with scm_use_main_ip_restriction = false."
+    }
   }
 }
 
@@ -148,4 +180,6 @@ locals {
   // An explicit flag keeps count known at plan time when the workspace is created in the same apply.
   diagnostics_enabled      = var.diagnostics_enabled != null ? var.diagnostics_enabled : var.log_analytics_workspace_id != null
   vnet_integration_enabled = var.vnet_integration_enabled != null ? var.vnet_integration_enabled : var.integration_subnet_id != null
+
+  scm_ip_restriction_default_action = var.scm_ip_restriction_default_action != null ? var.scm_ip_restriction_default_action : var.ip_restriction_default_action
 }

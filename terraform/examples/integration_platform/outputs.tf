@@ -48,3 +48,8 @@ output "deployer_firewalls" {
     [module.publisher.storage_account_id, module.subscriber.storage_account_id],
   ) : []
 }
+
+output "deployer_scm_sites" {
+  description = "Function Apps whose SCM (Kudu) site denies all public traffic. The pipelines allow their agent IP there only for the code deploy and remove it afterwards (open_data_plane_firewalls)."
+  value       = local.private_endpoints ? [module.publisher.function_app_id, module.subscriber.function_app_id] : []
+}

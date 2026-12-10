@@ -10,9 +10,19 @@
 
 locals {
   // Always On keeps the host loaded on Dedicated plans; Consumption and Elastic Premium scale on their own.
-  plan_sku         = var.service_plan_name != null ? var.service_plan_sku : var.existing_service_plan_sku
-  plan_scales_self = local.plan_sku == null ? false : (upper(local.plan_sku) == "Y1" || startswith(upper(local.plan_sku), "EP"))
+  plan_sku         = upper(coalesce(var.service_plan_name != null ? var.service_plan_sku : var.existing_service_plan_sku, "-"))
+  is_consumption   = local.plan_sku == "Y1"
+  plan_scales_self = local.is_consumption || startswith(local.plan_sku, "EP")
   always_on        = var.always_on != null ? var.always_on : !local.plan_scales_self
+
+  diagnostics_enabled = var.diagnostics_enabled != null ? var.diagnostics_enabled : var.log_analytics_workspace_id != null
+
+  // Consumption and Elastic Premium keep Shared Key for their Azure Files content share, which has no managed identity support.
+  storage_shared_access_key_enabled = !var.storage_uses_managed_identity || (
+    var.storage_shared_access_key_enabled != null ? var.storage_shared_access_key_enabled : local.plan_scales_self
+  )
+
+  ip_restriction_default_action = var.ip_restriction_default_action != null ? var.ip_restriction_default_action : (length(var.ip_restrictions) > 0 ? "Deny" : "Allow")
 
   resource_group_name = var.create_resource_group ? module.resource_group[0].name : var.resource_group_name
   service_plan_id     = var.service_plan_name != null ? module.service_plan[0].id : var.existing_service_plan_id
@@ -39,7 +49,7 @@ locals {
       "SCM_DO_BUILD_DURING_DEPLOYMENT" = "false"
       "ENABLE_ORYX_BUILD"              = "false"
     },
-    local.plan_sku == "Y1" ? {} : {
+    local.is_consumption ? {} : {
       // Set here so the deploy task (AzureFunctionApp / functions-action) finds them already in place and does
       // not change app settings mid ZIP deploy: that restart, on a small shared plan, outlived the 230 s
       // startup probe and Kudu dropped the package.
@@ -57,7 +67,7 @@ locals {
       "KeyVaultUri" = local.key_vault_uri
     } : {},
     length(var.storage_tables) == 0 ? {} : {
-      "TableStorage__ServiceUri" = "https://${var.storage_account_name}.table.core.windows.net"
+      "TableStorage__ServiceUri" = trimsuffix(module.storage_account.primary_table_endpoint, "/")
     },
     var.app_settings,
   )
@@ -93,14 +103,23 @@ module "resource_group" {
 module "storage_account" {
   source = "../../basic/storage_account_public"
 
-  name                      = var.storage_account_name
-  location                  = var.location
-  resource_group_name       = local.resource_group_name
-  replication_type          = var.storage_replication_type
-  shared_access_key_enabled = !var.storage_uses_managed_identity || var.storage_shared_access_key_enabled
-  public_network_access     = var.storage_public_network_access
-  network_rules             = var.storage_network_rules
-  tags                      = var.tags
+  name                            = var.storage_account_name
+  location                        = var.location
+  resource_group_name             = local.resource_group_name
+  replication_type                = var.storage_replication_type
+  shared_access_key_enabled       = local.storage_shared_access_key_enabled
+  default_to_oauth_authentication = var.storage_uses_managed_identity
+  public_network_access           = var.storage_public_network_access
+  network_rules                   = var.storage_network_rules
+  tags                            = var.tags
+
+  // Metrics always; resource logs only on request, because the host polls blobs and queues around the clock.
+  loganalytics_diagnostic_setting = local.diagnostics_enabled ? {
+    workspace_id = var.log_analytics_workspace_id
+    blob         = { categories = var.storage_diagnostic_logs_enabled ? null : [] }
+    queue        = { categories = var.storage_diagnostic_logs_enabled ? null : [] }
+    table        = { categories = var.storage_diagnostic_logs_enabled ? null : [] }
+  } : null
 }
 
 // Created through Azure Resource Manager only (azapi), never the table data plane: a storage firewall that admits
@@ -183,7 +202,10 @@ module "function_app" {
   route_all_outbound_traffic             = var.vnet_integration_enabled == true || var.integration_subnet_id != null
   ip_restrictions                        = var.ip_restrictions
   public_network_access_enabled          = var.public_network_access_enabled
-  ip_restriction_default_action          = length(var.ip_restrictions) > 0 ? "Deny" : "Allow"
+  ip_restriction_default_action          = local.ip_restriction_default_action
+  scm_use_main_ip_restriction            = var.scm_use_main_ip_restriction
+  scm_ip_restrictions                    = var.scm_ip_restrictions
+  scm_ip_restriction_default_action      = var.scm_ip_restriction_default_action
   log_analytics_workspace_id             = var.log_analytics_workspace_id
   diagnostics_enabled                    = var.diagnostics_enabled
   tags                                   = var.tags

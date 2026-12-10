@@ -87,5 +87,6 @@ module "storage_account_public" {
 | primary\_access\_key | n/a |
 | primary\_blob\_endpoint | n/a |
 | primary\_connection\_string | n/a |
+| primary\_table\_endpoint | n/a |
 | primary\_web\_endpoint | n/a |
 <!-- END_TF_DOCS -->

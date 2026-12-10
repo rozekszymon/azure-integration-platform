@@ -7,9 +7,9 @@
 #   - remove role assignments: only catalogue roles, only from Group or ServicePrincipal
 #
 # Microsoft docs: https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types
-# Creates the assignment, or updates its condition when it exists. Run it again after a role is added to
-# the catalogue. Needs Owner or User Access Administrator on the scope (the identity itself cannot change
-# its condition).
+# Creates the assignment, or updates its condition when it exists, then fails if any role without a condition
+# (built-in or custom) still lets the identity assign roles. Run it again after a role is added to the catalogue.
+# Needs Owner or User Access Administrator on the scope (the identity itself cannot change its condition).
 #
 #   SP_OBJECT_ID=<object id of the pipeline identity's service principal> \
 #   SCOPE=/subscriptions/<subscription id> \
@@ -55,12 +55,23 @@ else
   echo "Updated the condition of the existing Role Based Access Control Administrator assignment."
 fi
 
-# The identity must not hold a role that can assign roles without this condition.
-risky=$(az role assignment list --assignee "$SP_OBJECT_ID" --all --include-inherited \
-  --query "[?roleDefinitionName=='Owner' || roleDefinitionName=='User Access Administrator' || (roleDefinitionName=='Role Based Access Control Administrator' && condition==null)].[roleDefinitionName, scope]" -o tsv)
+# The identity must not hold, without a condition, any role (built-in or custom) whose actions allow assigning
+# roles, editing role definitions or elevating access.
+grants='
+  def rx: ascii_downcase | gsub("\\."; "\\.") | gsub("\\*"; ".*") | "^" + . + "$";
+  def covers($action): . as $pattern | $action | test($pattern | rx);
+  [.[] as $p | ("microsoft.authorization/roleassignments/write", "microsoft.authorization/roledefinitions/write",
+    "microsoft.authorization/elevateaccess/action") as $t
+    | select(any($p.actions[]?; covers($t)) and (any($p.notActions[]?; covers($t)) | not)) | $t] | unique | join(", ")'
+risky=$(az role assignment list --assignee "$SP_OBJECT_ID" --all --include-inherited -o json \
+  | jq -r '.[] | select(.condition == null) | [.roleDefinitionId, .roleDefinitionName, .scope] | @tsv' \
+  | while IFS=$'\t' read -r definition name scope; do
+      found=$(az role definition list --name "${definition##*/}" --query "[0].permissions" -o json | jq -r "$grants")
+      [ -n "$found" ] && printf '%s\t%s\t%s\n' "$name" "$scope" "$found"
+    done || true)
 if [ -n "$risky" ]; then
-  echo "WARNING: the identity can still assign any role through:" >&2
+  echo "WARNING: the identity can still assign roles without the condition through:" >&2
   echo "$risky" >&2
   exit 2
 fi
-echo "Check passed: no Owner, User Access Administrator or unconditioned RBAC Administrator on this identity."
+echo "Check passed: no role without a condition lets this identity assign roles, edit role definitions or elevate access."

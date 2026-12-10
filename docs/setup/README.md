@@ -64,6 +64,25 @@ az storage container create -n tfstate --account-name "$STATE_SA" --auth-mode lo
 The pipelines run `terraform init` with `-backend-config` values and `use_azuread_auth=true`; each
 root module and environment gets its own blob (`integration_platform-dev.tfstate`, ...).
 
+The reviewed plan waits for approval in the same container (`plans/<state key>/<run>.tar`), not as a pipeline
+artifact: a plan file holds secret values in cleartext
+([`terraform plan -out`](https://developer.hashicorp.com/terraform/cli/commands/plan)), and anyone with read access
+to a public GitHub repository can download its workflow artifacts. The deploy job deletes the plan after apply. A
+lifecycle rule removes plans that were never applied (rejected or timed-out approvals); a new rule can take up to
+24 hours to start ([lifecycle management](https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview)):
+
+```bash
+az storage account management-policy create -g "$STATE_RG" --account-name "$STATE_SA" --policy '{
+  "rules": [{
+    "enabled": true, "name": "delete-unapplied-plans", "type": "Lifecycle",
+    "definition": {
+      "filters": { "blobTypes": ["blockBlob"], "prefixMatch": ["tfstate/plans/"] },
+      "actions": { "baseBlob": { "delete": { "daysAfterCreationGreaterThan": 3 } } }
+    }
+  }]
+}'
+```
+
 ## 2. App registration (deployment identity)
 
 One app registration per environment is the safest split. For a single test environment one is
@@ -294,7 +313,7 @@ runs queue forever.
 ## Checklist
 
 - [ ] `az account show` shows the intended tenant and subscription
-- [ ] State storage: shared key access disabled, container `tfstate`
+- [ ] State storage: shared key access disabled, container `tfstate`, lifecycle rule for `tfstate/plans/`
 - [ ] App registration: single tenant, no secrets, federated credentials for `<env>-plan`, `<env>` and the Azure DevOps connection
 - [ ] Roles: Contributor, Storage Blob Data Contributor on state, RBAC Administrator with the condition from `scripts/setup/delegate-role-assignments.sh`
 - [ ] GitHub: environments `<env>-plan` and `<env>` (reviewers, `main` only), 6 variables, `TF_VARS_JSON`

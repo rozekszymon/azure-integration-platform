@@ -8,6 +8,9 @@ name_suffix    = "01"
 
 developer_group_object_ids = []
 
+# Three instances, one per availability zone. Decide before the first deployment: enabling it later replaces the plan.
+production_zone_redundant = true
+
 tags = {
   environment = "prd"
   managed_by  = "terraform"

@@ -17,6 +17,11 @@ parameters:
   - name: DeployApplication
     type: boolean
     default: true
+  - name: NetworkMode
+    displayName: How the apps reach Service Bus, Key Vault and storage (docs/networking.md)
+    type: string
+    default: public
+    values: [public, service_endpoints, private_endpoints]
 
 stages:
   - stage: Build
@@ -49,6 +54,10 @@ stages:
     parameters:
       ProvisionInfra: ${{ parameters.ProvisionInfra }}
       DeployApplication: ${{ parameters.DeployApplication }}
+      TfVars:
+        network_mode: ${{ parameters.NetworkMode }}
+      # Behind a firewall the agent IP is allowed around apply (and on the SCM sites around the code deploy).
+      OpenDataPlaneFirewalls: ${{ ne(parameters.NetworkMode, 'public') }}
       WorkingDirectory: terraform/examples/integration_platform
       StateKeyPrefix: integration_platform- # same state blob as the GitHub workflow, so both pipelines manage one deployment
       VariableGroupName: integration-platform
