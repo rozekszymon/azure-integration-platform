@@ -57,6 +57,10 @@ while read -r id; do
       az functionapp config access-restriction add -g "$group" -n "$name" --scm-site true --rule-name "$scm_rule" \
         --action Allow --ip-address "$ip/32" --priority 100 -o none </dev/null ;;
     microsoft.web/sites:close-scm)
+      # Nothing to remove when open-scm never ran (e.g. apply failed first).
+      rules=$(az functionapp config access-restriction show -g "$group" -n "$name" \
+        --query "length(scmIpSecurityRestrictions[?name=='$scm_rule'])" -o tsv </dev/null) || { status=1; continue; }
+      [ "$rules" = 0 ] && { echo "close-scm: no agent rule on $name"; continue; }
       az functionapp config access-restriction remove -g "$group" -n "$name" --scm-site true --rule-name "$scm_rule" \
         -o none </dev/null || status=1 ;;
     *)
