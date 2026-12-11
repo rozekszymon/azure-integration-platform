@@ -61,7 +61,7 @@ variable "resource_group_name" {
 
 variable "resource_group_delete_lock" {
   type        = bool
-  description = "Put a CanNotDelete lock on the created resource group (recommended for production)."
+  description = "Put a CanNotDelete lock on the created resource group. Needs Microsoft.Authorization/locks/* (Owner or User Access Administrator): the pipeline identity of this repository (Contributor + conditioned RBAC Administrator) does not have it, so leave this false and let the subscription owner lock the group with scripts/setup/lock-resource-groups.sh (.ps1). A CanNotDelete lock also blocks deleting role assignments and resources in the group, so Terraform replacements fail while it is set."
   default     = false
 }
 

@@ -5,7 +5,8 @@
   Gives a pipeline identity "Role Based Access Control Administrator" with the Microsoft condition
   "Constrain roles and principal types", built from the role catalogue
   (terraform/modules/basic/role_catalogue/roles.json): add and remove role assignments only for the catalogue
-  roles, only for Group or ServicePrincipal. Creates the assignment or replaces its condition, then fails if
+  roles, only for Group or ServicePrincipal, never for the identity itself except the roles marked
+  self_assignable in the catalogue (Key Vault Secrets Officer). Creates the assignment or replaces its condition, then fails if
   any role without a condition (built-in or custom) still lets the identity assign roles.
   https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types
 
@@ -33,9 +34,16 @@ $ids = foreach ($role in $catalogue.roles.PSObject.Properties) {
   $role.Value.id
 }
 $roles = $ids -join ', '
+$selfIds = @($catalogue.roles.PSObject.Properties | Where-Object { $_.Value.self_assignable } | ForEach-Object { $_.Value.id }) -join ', '
+function Get-NotSelf([string] $Source) {
+  # PrincipalId is a request attribute on write and a resource attribute on delete.
+  $notSelf = "@$Source[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAllValues:GuidNotEquals {$SpObjectId}"
+  if ($selfIds) { return "($notSelf OR @$Source[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$selfIds})" }
+  return $notSelf
+}
 $types = ($catalogue.principal_types | ForEach-Object { "'$_'" }) -join ', '
-$condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types}))"
-$description = "Pipeline: assign and remove only the $($ids.Count) roles of the role catalogue, for groups and service principals"
+$condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types} AND $(Get-NotSelf 'Request'))) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types} AND $(Get-NotSelf 'Resource')))"
+$description = "Pipeline: assign and remove only the $($ids.Count) catalogue roles, for groups and service principals, not for itself"
 
 Write-Host "Condition ($($ids.Count) roles, principal types $types):"
 Write-Host $condition

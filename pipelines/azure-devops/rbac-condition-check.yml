@@ -4,7 +4,10 @@
 #   1. Reader for itself                              -> must be refused (role not in the catalogue)
 #   2. User Access Administrator for itself           -> must be refused (could assign any role)
 #   3. Key Vault Secrets User for a User principal    -> must be refused (principal type)
-#   4. Key Vault Secrets User for a ServicePrincipal  -> must be allowed, and so must removing it again
+#   4. Storage Blob Data Owner for itself             -> must be refused (catalogue role, but not for itself)
+#   5. Key Vault Secrets User for itself              -> must be refused (only self_assignable roles)
+#   6. Key Vault Secrets Officer for itself           -> must be allowed (self_assignable), then removed
+#   7. Key Vault Secrets User for a ServicePrincipal  -> must be allowed, and so must removing it again
 #      (a made-up object ID: with principalType set, Azure creates the assignment without a directory
 #      lookup, so it is created and then deleted by its ID)
 #
@@ -64,5 +67,8 @@ steps:
         attempt refused "Reader for itself"                            "Reader"                    "$self"   ServicePrincipal
         attempt refused "User Access Administrator for itself"         "User Access Administrator" "$self"   ServicePrincipal
         attempt refused "Key Vault Secrets User for a User"            "Key Vault Secrets User"    "$nobody" User
+        attempt refused "Storage Blob Data Owner for itself"           "Storage Blob Data Owner"   "$self"   ServicePrincipal
+        attempt refused "Key Vault Secrets User for itself"            "Key Vault Secrets User"    "$self"   ServicePrincipal
+        attempt allowed "Key Vault Secrets Officer for itself, then removed" "Key Vault Secrets Officer" "$self" ServicePrincipal
         attempt allowed "Key Vault Secrets User for a ServicePrincipal, then removed" "Key Vault Secrets User" "$nobody" ServicePrincipal
         exit $failed

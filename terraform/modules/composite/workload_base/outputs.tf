@@ -19,3 +19,8 @@ output "zone_balancing_enabled" {
   description = "Whether the plan spreads its instances over availability zones."
   value       = local.zone_balanced
 }
+
+output "delete_lock_enabled" {
+  description = "Whether Terraform puts a CanNotDelete lock on the resource group (false by default: the owner locks it, see lock_production)."
+  value       = local.is_production_like && var.lock_production
+}

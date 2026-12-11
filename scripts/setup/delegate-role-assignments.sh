@@ -5,6 +5,11 @@
 #
 #   - add role assignments:    only catalogue roles, only to Group or ServicePrincipal
 #   - remove role assignments: only catalogue roles, only from Group or ServicePrincipal
+#   - never for the identity itself, except the roles marked "self_assignable" in the catalogue
+#     (Key Vault Secrets Officer: Terraform gives the deployer write access to the vaults it creates).
+#     Without this, the identity could give itself Storage Blob Data Owner on the state account.
+#
+# Lower the blast radius further by using a resource group SCOPE instead of the subscription.
 #
 # Microsoft docs: https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types
 # Creates the assignment, or updates its condition when it exists, then fails if any role without a condition
@@ -35,9 +40,19 @@ while IFS=$'\t' read -r name id; do
 done < <(jq -r '.roles | to_entries[] | [.key, .value.id] | @tsv' "$catalogue")
 
 roles=$(IFS=,; echo "${ids[*]}" | sed 's/,/, /g')
+self_ids=$(jq -r '[.roles[] | select(.self_assignable == true) | .id] | join(", ")' "$catalogue")
+# Assigning to itself: only for self_assignable roles. PrincipalId is a request attribute on write and a
+# resource attribute on delete (conditions-authorization-actions-attributes#principal-id).
+not_self() { # <Request|Resource>
+  if [ -n "$self_ids" ]; then
+    echo "(@$1[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAllValues:GuidNotEquals {$SP_OBJECT_ID} OR @$1[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$self_ids})"
+  else
+    echo "@$1[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAllValues:GuidNotEquals {$SP_OBJECT_ID}"
+  fi
+}
 types=$(jq -r '[.principal_types[] | "'"'"'" + . + "'"'"'"] | join(", ")' "$catalogue")
-condition="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types}))"
-description="Pipeline: assign and remove only the ${#ids[@]} roles of the role catalogue, for groups and service principals"
+condition="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types} AND $(not_self Request))) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$roles} AND @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {$types} AND $(not_self Resource)))"
+description="Pipeline: assign and remove only the ${#ids[@]} catalogue roles, for groups and service principals, not for itself"
 
 echo "Condition (${#ids[@]} roles, principal types $types):"
 echo "$condition"

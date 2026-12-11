@@ -154,8 +154,10 @@ On Windows, the same in PowerShell (no bash or jq needed):
 
 In the portal the same condition is *Subscription > Access control (IAM) > Add role assignment > Role Based
 Access Control Administrator > Conditions > Constrain roles and principal types*. With it the identity can
-never grant itself or anyone else Owner, Contributor or User Access Administrator, and never give a role to a
-single user. Why and how this follows the Microsoft guidance, with the remaining risks:
+never grant itself or anyone else Owner, Contributor or User Access Administrator, never give a role to a
+single user, and never give **itself** any role except *Key Vault Secrets Officer* (marked `self_assignable` in
+the catalogue; Terraform needs it on the vaults it writes secrets to). Re-run the script after updating the
+repository so an existing assignment gets the self-exclusion. Why and how this follows the Microsoft guidance, with the remaining risks:
 [docs/security/role-assignments.md](../security/role-assignments.md).
 
 ## 3. GitHub Actions
@@ -310,12 +312,27 @@ runs queue forever.
 
 ![Parallel jobs](images/15-ado-parallel-jobs.png)
 
+### Resource locks for acc and prd (owner only)
+
+The pipeline identity cannot create or delete locks (`Microsoft.Authorization/locks/*` is not in *Contributor*
+or *RBAC Administrator*), so the modules don't lock anything by default. After the first successful apply of a
+production-like environment, the subscription owner locks its resource groups
+([lock resources](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources)):
+
+```powershell
+./scripts/setup/lock-resource-groups.ps1 -ExpectedTenantId $tenantId -ResourceGroup rg-orders-prd-weu, rg-integration-prd-weu
+```
+
+A *CanNotDelete* lock blocks deleting anything in the group, role assignments included. Before an apply that
+replaces or removes resources there, remove it with `-Remove` (`--remove` in bash) and lock again afterwards.
+
 ## Checklist
 
 - [ ] `az account show` shows the intended tenant and subscription
 - [ ] State storage: shared key access disabled, container `tfstate`, lifecycle rule for `tfstate/plans/`
 - [ ] App registration: single tenant, no secrets, federated credentials for `<env>-plan`, `<env>` and the Azure DevOps connection
 - [ ] Roles: Contributor, Storage Blob Data Contributor on state, RBAC Administrator with the condition from `scripts/setup/delegate-role-assignments.sh`
+- [ ] `acc`/`prd`: resource groups locked by the owner with `scripts/setup/lock-resource-groups.ps1` after the first apply
 - [ ] GitHub: environments `<env>-plan` and `<env>` (reviewers, `main` only), 6 variables, `TF_VARS_JSON`
 - [ ] Azure DevOps: service connection, environment with approval, variable group, pipeline, a parallel job
 

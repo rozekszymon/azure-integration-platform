@@ -1,6 +1,6 @@
 # Workload base (composite)
 
-Workload layer: one resource group and one App Service plan shared by all apps of a workload. Production-like environments (`acc`, `prd` by default) automatically get the production SKU, a delete lock and optionally zone balancing and autoscaling; the rest get a cheaper SKU.
+Workload layer: one resource group and one App Service plan shared by all apps of a workload. Production-like environments (`acc`, `prd` by default) automatically get the production SKU and optionally zone balancing and autoscaling; the rest get a cheaper SKU.
 
 ## Usage
 
@@ -42,7 +42,7 @@ module "workload_base" {
 | service\_plan\_name | Name of the App Service plan (see the naming module: workload.app\_service\_plan). | `string` | n/a | yes |
 | autoscale\_maximum | Maximum instances when autoscaling. | `number` | `3` | no |
 | autoscale\_minimum | Minimum instances when autoscaling. | `number` | `1` | no |
-| lock\_production | Put a CanNotDelete lock on the resource group in production-like environments. | `bool` | `true` | no |
+| lock\_production | Put a CanNotDelete lock on the resource group in production-like environments. Needs Microsoft.Authorization/locks/* (Owner or User Access Administrator): the pipeline identity of this repository (Contributor + conditioned RBAC Administrator) does not have it, so leave this false and let the subscription owner lock the group with scripts/setup/lock-resource-groups.sh (.ps1). A CanNotDelete lock also blocks deleting role assignments and resources in the group, so Terraform replacements fail while it is set. | `bool` | `false` | no |
 | non\_production\_sku | Plan SKU for the other environments. | `string` | `"B1"` | no |
 | os\_type | Linux or Windows. | `string` | `"Linux"` | no |
 | production\_autoscaling | Enable CPU-based autoscaling in production-like environments. | `bool` | `false` | no |
@@ -56,6 +56,7 @@ module "workload_base" {
 
 | Name | Description |
 | ---- | ----------- |
+| delete\_lock\_enabled | Whether Terraform puts a CanNotDelete lock on the resource group (false by default: the owner locks it, see lock\_production). |
 | resource\_group\_id | n/a |
 | resource\_group\_name | n/a |
 | service\_plan\_id | Pass this to function\_app\_stack as existing\_service\_plan\_id. |
