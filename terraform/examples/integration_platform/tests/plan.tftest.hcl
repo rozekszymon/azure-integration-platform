@@ -81,6 +81,11 @@ run "plan_prd" {
     condition     = module.workload.zone_balancing_enabled
     error_message = "prd.tfvars spreads the production plan over availability zones."
   }
+
+  assert {
+    condition     = !module.workload.delete_lock_enabled
+    error_message = "The pipeline identity cannot create locks (no Microsoft.Authorization/locks/*): prd must plan without a Terraform lock; the owner locks with scripts/setup/lock-resource-groups."
+  }
 }
 
 // The two ways of locking the platform to a virtual network. Both must plan in one apply,

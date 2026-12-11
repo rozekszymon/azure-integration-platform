@@ -4,6 +4,20 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Breaking (security): the pipeline identity can no longer give a role to itself. The condition on its *Role Based
+  Access Control Administrator* role adds `PrincipalId ForAnyOfAllValues:GuidNotEquals {self}` to both the add and
+  the remove branch; only catalogue roles marked `self_assignable` (*Key Vault Secrets Officer*, which Terraform
+  gives the deployer on the vaults it writes) are allowed for itself. Before, it could give itself *Storage Blob Data
+  Owner* on the state account. Re-run `scripts/setup/delegate-role-assignments.sh` (`.ps1`) to update an existing
+  assignment. `rbac-condition-check.yml` proves it with 7 tries.
+- Breaking: `workload_base` no longer locks `acc`/`prd` resource groups by default (`lock_production = false`).
+  Creating a lock needs `Microsoft.Authorization/locks/*`, which the pipeline identity (Contributor + conditioned RBAC
+  Administrator) does not have, so the first apply in `acc`/`prd` failed. The subscription owner locks the groups
+  with the new `scripts/setup/lock-resource-groups.sh` (`.ps1`). A *CanNotDelete* lock also blocks deleting role
+  assignments in the group: remove it before an apply that replaces resources.
+- Tested live in Azure DevOps on `dev`: condition updated, `rbac-condition-check` 7/7 (5 refused, 2 allowed), lock
+  script refused a delete with `ScopeLocked` and removed cleanly, `deploy-example` applied the full example (51 resources) with the new condition, 100 of 100 orders delivered, 0 dead letters.
+
 - Docs: [docs/testing/live-tests.md](docs/testing/live-tests.md) lists every live test on Azure and what it
   verified; [docs/standards/microsoft.md](docs/standards/microsoft.md) maps the repository to Microsoft's guidance
   (Azure Pipelines security, Well-Architected Framework, cloud security benchmark, Azure Verified Modules) with what
