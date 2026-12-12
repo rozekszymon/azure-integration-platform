@@ -1,6 +1,6 @@
 # Lessons from live deployments
 
-Rules we follow because a real deployment or load test proved them. Each rule says what to do, why, and
+Rules I follow because a real deployment or load test proved them. Each rule says what to do, why, and
 where the repository applies it.
 
 ## Identity and pipelines

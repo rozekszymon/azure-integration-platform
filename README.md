@@ -39,24 +39,24 @@ The output above is the real output of the example test in the [terraform workfl
 
 ## What you get
 
-- **39 Terraform modules in three layers:** shared (`integration_landing_zone`), workload (`workload_base`) and
+- 39 Terraform modules in three layers: shared (`integration_landing_zone`), workload (`workload_base`) and
   application (`function_app_stack`), built from 33 basic modules with one Azure resource each.
-- **Private networking when you need it:** one switch puts the platform in a VNet, with service endpoints or
+- Private networking when you need it: one switch puts the platform in a VNet, with service endpoints or
   private endpoints and private DNS, tested live on Azure ([how to choose](docs/networking.md)).
-- **No secrets anywhere:** managed identities and least-privilege roles per topic and subscription instead of
+- No secrets: managed identities and least-privilege roles per topic and subscription instead of
   connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
-- **Tested before it touches Azure:** `terraform test` with mocked providers in CI on every pull request.
-- **Proven on real Azure:** sample .NET 10 publisher and subscriber function apps and a Service Bus load test, with
+- Tested before it touches Azure: `terraform test` with mocked providers in CI on every pull request.
+- Run on real Azure: sample .NET 10 publisher and subscriber function apps and a Service Bus load test, with
   every live run listed in [docs/testing](docs/testing/live-tests.md); the [lessons](docs/lessons/README.md) are written
   as rules with the numbers behind them, and [docs/standards](docs/standards/microsoft.md) maps the repository to
   Microsoft's guidance.
-- **Claude Code skills** that teach an AI agent these conventions: `npx skills add rozekszymon/azure-integration-platform`.
+- Claude Code skills that teach an AI agent these conventions: `npx skills add rozekszymon/azure-integration-platform`.
   For C#, Functions messaging, APIs and tests, see [claude-skills](https://github.com/rozekszymon/claude-skills).
 
 The story behind it is a five-part series on [dev.to](https://dev.to/szymon_roek_04933f670404/azure-terraform-modules-in-layers-tested-before-they-touch-azure-31gi).
 
 - New here? Start with the [setup guide](docs/setup/README.md) and the [example](terraform/examples/integration_platform).
-- What we learned the hard way, as rules: [docs/lessons](docs/lessons/README.md).
+- Lessons from the live runs, written as rules: [docs/lessons](docs/lessons/README.md).
 - Releases: [CHANGELOG.md](CHANGELOG.md). License: [MIT](LICENSE). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If this saves you time, a star helps other people find it.

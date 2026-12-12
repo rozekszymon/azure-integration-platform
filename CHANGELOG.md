@@ -4,6 +4,7 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- Docs: README and lessons wording cleaned up (plain labels instead of bold ones, first person). No change to code or modules.
 - Breaking (security): the pipeline identity can no longer give a role to itself. The condition on its *Role Based
   Access Control Administrator* role adds `PrincipalId ForAnyOfAllValues:GuidNotEquals {self}` to both the add and
   the remove branch; only catalogue roles marked `self_assignable` (*Key Vault Secrets Officer*, which Terraform
