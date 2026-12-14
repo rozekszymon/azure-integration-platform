@@ -22,7 +22,8 @@ The example uses managed identities and write-only Key Vault inputs. The full li
 - **`key_vault`.** Existing vaults: set `purge_protection_enabled = false` and `soft_delete_retention_days = 7` if that
   is what they have (retention cannot change after creation, purge protection cannot be turned off). Set
   `add_current_principal_as_administrator = true` only where Terraform writes secrets. The firewall now denies by
-  default: pass `network_acls = { default_action = "Allow" }` to keep a vault open (not recommended).
+  default and rejects `default_action = "Allow"`. Configure specific IPs, subnets or private endpoints before upgrading.
+  Set `bypass = "None"` if trusted services do not need an exception. See [Microsoft Key Vault guidance](https://learn.microsoft.com/azure/key-vault/general/secure-key-vault).
 - **`integration_landing_zone`.** `create_workload_identity` is `false` and the identity gets no roles; declare its
   connections with `basic/connections`. `deployer_writes_secrets = true` gives the deployer Secrets Officer again.
 - **`function_app_stack`.** `service_bus.namespace_roles` is gone (declare a connection on the entity).

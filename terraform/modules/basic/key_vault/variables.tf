@@ -107,8 +107,14 @@ variable "network_acls" {
     ip_rules                   = optional(list(string), [])
     virtual_network_subnet_ids = optional(list(string), [])
   })
-  description = "Key Vault firewall. Null means deny all except trusted Azure services; add subnets (service endpoints) or IPs (for the time of a run) to let them in."
-  default     = null
+  description = "Key Vault firewall requires Deny. Null uses the default trusted services bypass. Set bypass to None to disable it."
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = var.network_acls.default_action == "Deny"
+    error_message = "Key Vault requires default_action Deny. Configure specific IP rules, subnets or private endpoints."
+  }
 }
 
 variable "tags" {

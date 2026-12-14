@@ -67,7 +67,7 @@ If this saves you time, a star helps other people find it.
 ```text
 terraform/
   modules/
-    basic/       simple modules: one Azure resource (plus its diagnostics/locks), no other modules inside
+    basic/       focused resources and utilities, including naming and the shared role catalogue
     composite/   combined modules built from basic modules: a whole layer or stack in one call
       networking/  network composites: VNet, subnets, NSGs, routes, private DNS and peering in one call
   examples/      complete root modules that combine composites, with plan tests
@@ -84,6 +84,17 @@ docs/            index in docs/README.md: security/, setup/, testing/ (live test
 
 Start with a **composite** module when you want a working stack quickly; use **basic** modules when you
 need full control over a single resource.
+
+### What teams can reuse
+
+Inventory on 2026-12-14. Counts include tracked files only. The design references describe the rationale for the split.
+
+| Layer | What is reusable | Limits and evidence | Design reference |
+| --- | --- | --- | --- |
+| [Terraform modules](terraform/modules) | 35 basic modules and 6 composites, each with a README and input or output documentation | 12 of 41 have their own Terraform tests. The [Function stack](terraform/modules/composite/function_app_stack/variables.tf) has 42 inputs, including optional settings. Start with one use case. | [Azure Verified Modules classifications](https://azure.github.io/Azure-Verified-Modules/specs/module-specs/) |
+| [Platform](terraform/platform/resource_groups) and [example](terraform/examples/integration_platform) | Keep resource group provisioning separate from application deployments | [Project inventory](platform/projects.yaml) supplies project data. The only complete workload example is Orders. | [Microsoft IaC guidance](https://learn.microsoft.com/en-us/azure/well-architected/operational-excellence/infrastructure-as-code-design) |
+| [Bicep](bicep/modules/basic/naming) | Shared naming conventions | Only naming has a Bicep implementation. [Parity checks](scripts/check-naming-parity.sh) cover naming. | [Microsoft Bicep modules](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules) |
+| [Automation](scripts) | 14 Bash, PowerShell and jq files across scripts, [pipeline helpers](pipelines/scripts) and [tools](tools), totalling 879 lines | The longest is 153 lines. Review both [setup implementations](scripts/setup) together. Pipeline YAML and diagram generation are counted separately. | [Microsoft IaC guidance](https://learn.microsoft.com/en-us/azure/well-architected/operational-excellence/infrastructure-as-code-design) |
 
 ## Requirements
 
@@ -181,7 +192,36 @@ separately for policy coverage. Use Key Vault references for secret APIM named v
 
 ![API access with OAuth 2.0](docs/diagrams/apim-oauth-app-roles.png)
 
-- Guardrails: gitleaks and Checkov on every pull request, actions pinned to commit SHAs, provider lock files.
+### Security checks and evidence
+
+This table maps selected controls to [Microsoft cloud security benchmark v2 (preview)](https://learn.microsoft.com/en-us/security/benchmark/azure/overview)
+and the [Well-Architected security checklist](https://learn.microsoft.com/en-us/azure/well-architected/security/checklist).
+Live evidence is from the December 14 development run. Recheck each target environment after deployment.
+
+| Control | Assessment | Repository evidence and remaining work | Microsoft guidance |
+| --- | --- | --- | --- |
+| Service Bus identity | Verified in dev | [SAS refused, sender and receiver scopes recorded](docs/testing/security-evidence.md). [Entity validation](terraform/modules/basic/connections/variables.tf) checks new connections. | [Service Bus authorization](https://learn.microsoft.com/en-us/azure/service-bus-messaging/authenticate-application) |
+| Storage identity | Verified in dev | [Both accounts rejected Shared Key](docs/testing/security-evidence.md). [Other hosting options](terraform/modules/composite/function_app_stack/tests/storage.tftest.hcl) still allow keys. | [Prevent Shared Key](https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent) |
+| Key Vault firewall and RBAC | Verified in dev | [Vault evidence](docs/testing/security-evidence.md) shows RBAC and Deny. The [module](terraform/modules/basic/key_vault/main.tf) now requires Deny. Review trusted service exceptions. | [Secure Key Vault](https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault) |
+| API authorization | Verified in dev | [Orders tests](docs/testing/security-evidence.md) cover invalid tokens and read versus write. Check coverage again for every new operation. | [APIM token validation](https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy) |
+| Pipeline authentication | Verified in dev | [Federated credentials](docs/testing/security-evidence.md) were checked for the tested identities. Verify each new service connection. | [Secure Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/security/overview) |
+| Privileged access | Partial | [Delegation tests](docs/testing/security-evidence.md) cover seven cases. Review inherited access, group members and the [Secrets Officer exception](terraform/modules/basic/role_catalogue/roles.json). | [RBAC best practices](https://learn.microsoft.com/en-us/azure/role-based-access-control/best-practices) |
+| Terraform state and plans | Partial | [Plan and vending identities](docs/security/pipeline-identities.md) have container write access. Verify effective readers, writers and isolation per environment. | [Terraform state in Azure](https://learn.microsoft.com/en-us/azure/developer/terraform/store-state-in-azure-storage) |
+| Network isolation | Partial | [Three modes](docs/networking.md) are available. [Private message flow](docs/testing/live-tests.md) still needs an end-to-end test from inside the network. | [Network controls](https://learn.microsoft.com/en-us/azure/well-architected/security/networking) |
+| Monitoring and detection | Partial | [Telemetry modules](terraform/modules/composite/monitoring) exist. [APIM gateway log delivery](docs/testing/live-tests.md) and a tested alert path need evidence. | [Threat detection](https://learn.microsoft.com/en-us/azure/well-architected/security/monitor-threats) |
+| Incident response | Not visible | [Recorded tests](docs/testing/live-tests.md) do not demonstrate an incident exercise. Link the responsible team's runbook and last exercise. | [Incident response](https://learn.microsoft.com/en-us/azure/well-architected/security/incident-response) |
+
+### Team choices
+
+Keep identity checks, entity scopes, vault firewall rules and secret scanning in every environment.
+The following are suggested operating choices. Teams configure [network_mode](terraform/examples/integration_platform/variables.tf)
+and [pipeline approvals](pipelines/README.md) separately. See [Microsoft security tradeoffs](https://learn.microsoft.com/en-us/azure/well-architected/security/tradeoffs).
+
+| Scenario | Suggested choice | What the team takes on | Microsoft guidance |
+| --- | --- | --- | --- |
+| Disposable dev with synthetic data | `public` when permitted, automatic PR checks | No VNet setup. Public endpoints remain reachable subject to authentication and firewalls. Only dev and tst can opt out of purge protection in the example. | [Key Vault networking](https://learn.microsoft.com/en-us/azure/key-vault/general/network-security) |
+| Shared integration testing | `service_endpoints` with approved subnets | Provision a VNet and Premium Service Bus. Plan access for deployment agents. Service endpoints protect access to services, while Function ingress needs separate controls. | [Network controls](https://learn.microsoft.com/en-us/azure/well-architected/security/networking) |
+| Sensitive production data | Prefer `private_endpoints`, protected main and environment approval | Budget for private DNS, an agent with private access and a client inside the network. Test message delivery and alerting before release. | [Secure Key Vault](https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault) and [pipeline protection](https://learn.microsoft.com/en-us/azure/devops/pipelines/security/overview) |
 
 Rules and changed defaults: [docs/security/security-first.md](docs/security/security-first.md). Pipelines:
 [pipeline identities](docs/security/pipeline-identities.md). CI and supply chain: [guardrails](docs/security/guardrails.md).

@@ -1,14 +1,5 @@
 data "azurerm_client_config" "current" {}
 
-locals {
-  network_acls = var.network_acls == null ? {
-    bypass                     = "AzureServices"
-    default_action             = "Deny"
-    ip_rules                   = []
-    virtual_network_subnet_ids = []
-  } : var.network_acls
-}
-
 resource "azurerm_key_vault" "key_vault" {
   name                            = var.name
   location                        = var.location
@@ -22,14 +13,11 @@ resource "azurerm_key_vault" "key_vault" {
   public_network_access_enabled   = var.public_network_access_enabled
   tags                            = var.tags
 
-  // Deny by default: null means no rules, so only trusted Azure services, listed subnets and IPs get in.
-  // Pass default_action = "Allow" explicitly to open the vault (not recommended).
-  // A static block (not dynamic) so static analysis (Checkov CKV_AZURE_109) sees the default action.
   network_acls {
-    bypass                     = local.network_acls.bypass
-    default_action             = local.network_acls.default_action
-    ip_rules                   = local.network_acls.ip_rules
-    virtual_network_subnet_ids = local.network_acls.virtual_network_subnet_ids
+    default_action             = "Deny"
+    bypass                     = var.network_acls.bypass
+    ip_rules                   = var.network_acls.ip_rules
+    virtual_network_subnet_ids = var.network_acls.virtual_network_subnet_ids
   }
 }
 
