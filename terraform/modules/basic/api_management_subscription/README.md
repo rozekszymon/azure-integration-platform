@@ -1,6 +1,6 @@
 # API Management Subscription
 
-Creates an API Management subscription (key) for a consumer, scoped to a product or to all APIs, and can store the primary key straight into the consumer's Key Vault.
+Creates a product-scoped subscription. The optional Key Vault copy uses a write-only argument. Increment version after key rotation or replacement. The APIM subscription resource may retain the source key in state.
 
 ## Usage
 
@@ -15,6 +15,7 @@ module "api_management_subscription" {
   product_name        = "orders"
 
   key_vault_secret = {
+    version      = 1
     key_vault_id = module.orders_app.key_vault_id
     name         = "ErpApi--Headers--Ocp-Apim-Subscription-Key"
   }
@@ -28,7 +29,7 @@ module "api_management_subscription" {
 
 | Name | Version |
 | ---- | ------- |
-| terraform | >= 1.9 |
+| terraform | >= 1.11 |
 | azurerm | >= 5.0, < 6.0 |
 
 ## Providers
@@ -55,7 +56,7 @@ module "api_management_subscription" {
 | resource\_group\_name | Resource group of the API Management service. | `string` | n/a | yes |
 | allow\_tracing | Allow request tracing with this subscription key. Keep false outside development. | `bool` | `false` | no |
 | display\_name | Display name. Defaults to name. | `string` | `null` | no |
-| key\_vault\_secret | Store the primary key as this Key Vault secret. Null skips it. | <pre>object({<br/>    key_vault_id = string<br/>    name         = string // e.g. "ErpApi--Headers--Ocp-Apim-Subscription-Key" for .NET configuration<br/>  })</pre> | `null` | no |
+| key\_vault\_secret | Store the primary key as this Key Vault secret. Null skips it. | <pre>object({<br/>    key_vault_id = string<br/>    version      = number<br/>    name         = string // e.g. "ErpApi--Headers--Ocp-Apim-Subscription-Key" for .NET configuration<br/>  })</pre> | `null` | no |
 | state | active, suspended, submitted, rejected, cancelled or expired. | `string` | `"active"` | no |
 
 ## Outputs

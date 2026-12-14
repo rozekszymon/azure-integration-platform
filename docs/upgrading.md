@@ -5,14 +5,18 @@ Breaking changes per release and what to do about them. The release notes are in
 
 ## Security first (v0.3.0, December 2026)
 
-Breaking: secure defaults, no keys in outputs, write-only secrets. The full list is in
+The example uses managed identities and write-only Key Vault inputs. The full list is in
 [docs/security/security-first.md](security/security-first.md#defaults-that-changed). What to do:
 
+- Migrate vault access policies to equivalent RBAC grants and verify access before upgrading. The vault module rejects `enable_rbac = false`. Only `dev` and `tst` may disable purge protection in the integration example.
+- Supply full Service Bus entity IDs matching the declared connection kind. Replace empty operation role lists with explicit API roles.
+- Replace inline encrypted APIM named values with versionless Key Vault references. Review old plans and state for credentials and rotate any that were exposed.
+- The optional APIM subscription module requires Terraform 1.11 or later. When copying a key to Key Vault, set `key_vault_secret.version = 1` and increment it on each rotation or replacement. The APIM resource can still retain the key in state.
 - **Service Bus SAS.** `local_auth_enabled` is now `false`. Move every client to its managed identity with Azure
   Service Bus Data Sender or Data Receiver on its entity (`function_app_stack` already does), or set it back to
   `true` with a written reason. The `authorization_rule` input and the key/connection string outputs are gone.
 - **Key and connection string outputs.** Removed from `service_bus`, `service_bus_messaging`,
-  `storage_account_public` (connection string), `log_analytics_workspace`, `application_insights` and `monitoring`.
+  `storage_account_public` (connection string), `log_analytics_workspace`. Application Insights connection strings and the optional storage key output remain available.
   Use the endpoints and a data role instead.
 - **`storage_blob`.** No SAS URL and no `storage_connection_string` input any more: give readers a data role.
 - **`key_vault`.** Existing vaults: set `purge_protection_enabled = false` and `soft_delete_retention_days = 7` if that

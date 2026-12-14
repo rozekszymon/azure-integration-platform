@@ -1,5 +1,28 @@
 mock_provider "azurerm" {}
 
+run "reject_namespace_sender" {
+  command = plan
+  variables {
+    connections = { send = { from = var.object_id, to = trimsuffix(var.topic, "/topics/orders"), kind = "servicebus_topic", can = "send" } }
+  }
+  expect_failures = [var.connections]
+}
+
+run "reject_topic_receiver" {
+  command = plan
+  variables {
+    connections = { read = { from = var.object_id, to = var.topic, kind = "servicebus_subscription", can = "receive" } }
+  }
+  expect_failures = [var.connections]
+}
+
+run "accept_subscription_receiver" {
+  command = plan
+  variables {
+    connections = { read = { from = var.object_id, to = "${var.topic}/subscriptions/orders-reader", kind = "servicebus_subscription", can = "receive" } }
+  }
+}
+
 variables {
   topic     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test/providers/Microsoft.ServiceBus/namespaces/sb-test/topics/orders"
   storage   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/sttest"

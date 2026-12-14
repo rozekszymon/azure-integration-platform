@@ -23,8 +23,9 @@ resource "azurerm_api_management_subscription" "subscription" {
 resource "azurerm_key_vault_secret" "primary_key" {
   count = var.key_vault_secret == null ? 0 : 1
 
-  name         = var.key_vault_secret.name
-  key_vault_id = var.key_vault_secret.key_vault_id
-  value        = azurerm_api_management_subscription.subscription.primary_key
-  content_type = "APIM subscription key"
+  name             = var.key_vault_secret.name
+  key_vault_id     = var.key_vault_secret.key_vault_id
+  value_wo         = azurerm_api_management_subscription.subscription.primary_key
+  value_wo_version = var.key_vault_secret.version
+  content_type     = "APIM subscription key"
 }

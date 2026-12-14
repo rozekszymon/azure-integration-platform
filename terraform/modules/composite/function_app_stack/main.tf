@@ -276,6 +276,13 @@ resource "azurerm_role_assignment" "service_bus_sender" {
   principal_id                     = module.function_app.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
+
+  lifecycle {
+    precondition {
+      condition     = can(regex(module.role_catalogue.service_bus_scope_patterns.servicebus_topic, each.value))
+      error_message = "Data Sender requires a full Service Bus topic ID."
+    }
+  }
 }
 
 // MARK: Storage

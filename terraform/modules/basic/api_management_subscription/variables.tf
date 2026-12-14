@@ -44,8 +44,14 @@ variable "allow_tracing" {
 variable "key_vault_secret" {
   type = object({
     key_vault_id = string
+    version      = number
     name         = string // e.g. "ErpApi--Headers--Ocp-Apim-Subscription-Key" for .NET configuration
   })
   description = "Store the primary key as this Key Vault secret. Null skips it."
   default     = null
+
+  validation {
+    condition     = var.key_vault_secret == null ? true : try(var.key_vault_secret.version >= 1 && floor(var.key_vault_secret.version) == var.key_vault_secret.version, false)
+    error_message = "Set a positive integer version and increment it whenever the APIM key rotates."
+  }
 }

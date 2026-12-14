@@ -39,19 +39,24 @@ variable "sku" {
 
 variable "enable_rbac" {
   type        = bool
-  description = "Use the Azure RBAC permission model (recommended by Microsoft). false falls back to access policies, which the role catalogue and the pipeline identity's condition cannot limit."
+  description = "RBAC is required. Migrate access policies to role assignments before upgrading."
   default     = true
+  nullable    = false
+  validation {
+    condition     = var.enable_rbac
+    error_message = "Key Vault access policies are unsupported. Use Azure RBAC."
+  }
 }
 
 variable "secret_readers" {
   type        = list(string)
-  description = "Object IDs that get read access to secrets (Get, List). Uses access policies, or the \"Key Vault Secrets User\" role when RBAC is enabled."
+  description = "Object IDs that get read access to secrets (Get, List). Uses the \"Key Vault Secrets User\" role."
   default     = []
 }
 
 variable "secret_administrators" {
   type        = list(string)
-  description = "Object IDs that get full secret permissions. Uses access policies, or the \"Key Vault Secrets Officer\" role when RBAC is enabled. Do not include the deployer here when add_current_principal_as_administrator is true."
+  description = "Object IDs that get full secret permissions. Uses the \"Key Vault Secrets Officer\" role. Do not include the deployer here when add_current_principal_as_administrator is true."
   default     = []
 }
 

@@ -48,5 +48,6 @@ resource "azurerm_role_assignment" "example" {
 | role\_ids | Role definition GUIDs of the assignable roles. |
 | role\_names | Names of the assignable roles. |
 | roles | Assignable roles: name => { id, used\_for }. The id is the built-in role definition GUID. |
+| service\_bus\_scope\_patterns | Full ARM resource ID patterns for Service Bus role assignments. |
 | vending\_role\_names | Roles the resource group vending pipeline may assign on a resource group (Contributor, Reader). |
 <!-- END_TF_DOCS -->

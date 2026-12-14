@@ -19,6 +19,18 @@ variables {
   queue_id                  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test/providers/Microsoft.ServiceBus/namespaces/sb-test/queues/invoices"
 }
 
+run "reject_namespace_in_sender_topic_ids" {
+  command = plan
+  variables {
+    service_bus = {
+      namespace_id              = trimsuffix(var.queue_id, "/queues/invoices")
+      fully_qualified_namespace = "sb-test.servicebus.windows.net"
+      sender_topic_ids          = { orders = trimsuffix(var.queue_id, "/queues/invoices") }
+    }
+  }
+  expect_failures = [azurerm_role_assignment.service_bus_sender]
+}
+
 run "a_declared_connection_brings_only_its_role" {
   command = plan
 

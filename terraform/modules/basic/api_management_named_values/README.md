@@ -1,6 +1,6 @@
 # API Management Named Values
 
-Creates API Management named values, either plain, secret or backed by a Key Vault secret.
+Creates API Management named values, using plain values for public settings and versionless Key Vault references for secrets.
 
 ## Usage
 
@@ -44,7 +44,7 @@ module "api_management_named_values" {
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | api\_management\_name | The name of the APIM instance where the named value should be. | `string` | n/a | yes |
-| named\_values | List of named values to add to the api management instance. | <pre>list(object({<br/>    name                = string,<br/>    value               = optional(string),<br/>    encrypt             = optional(bool, false), // Store the value as a secret in APIM. Does not hide it in the Terraform plan.<br/>    key_vault_secret_id = optional(string),      // Versionless Key Vault secret ID; APIM's identity needs the Key Vault Secrets User role<br/>    identity_client_id  = optional(string),      // Client ID of a user-assigned identity for Key Vault access; null uses the system-assigned identity<br/>    tags                = optional(list(string))<br/>  }))</pre> | n/a | yes |
+| named\_values | List of named values to add to the api management instance. | <pre>list(object({<br/>    name                = string,<br/>    value               = optional(string),<br/>    encrypt             = optional(bool, false), // Legacy flag. Secret values require a Key Vault reference.<br/>    key_vault_secret_id = optional(string),      // Versionless Key Vault secret ID; APIM's identity needs the Key Vault Secrets User role<br/>    identity_client_id  = optional(string),      // Client ID of a user-assigned identity for Key Vault access; null uses the system-assigned identity<br/>    tags                = optional(list(string))<br/>  }))</pre> | n/a | yes |
 | resource\_group\_name | The name of the resource group where the APIM is located. | `string` | n/a | yes |
 
 ## Outputs

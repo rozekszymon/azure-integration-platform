@@ -1,20 +1,17 @@
 # Security first
 
-Every access between people, applications, pipelines and Azure resources goes through Entra ID and gets exactly the
-rights that one connection needs. There are no keys to fall back on and no "open for now": a missing role goes into
-the [role catalogue](../../terraform/modules/basic/role_catalogue/roles.json), never into a workaround. The modules
-make this the default, the tests check it, and the skills teach it.
+The integration example uses Entra ID. The library also supports legacy integrations. Review the selected modules and protect the state backend before deployment.
 
 ## Rules
 
 | Area | Rule | Where the repository applies it |
 | --- | --- | --- |
-| Identity | Applications and pipelines authenticate with managed identities and workload identity federation (OIDC). No account keys, connection strings with keys, SAS tokens or client secrets. | every module, `src/`, pipelines |
+| Identity | The example uses managed identities and federated pipelines. Optional APIM subscriptions, developer portal credentials and key-based storage require separate secret handling. | Example and reusable modules |
 | Key paths off | Service Bus `local_auth_enabled = false`, Storage `shared_access_key_enabled = false` and Entra ID as the default, Key Vault in RBAC mode. | `service_bus`, `service_bus_messaging`, `integration_landing_zone`, `storage_account_public`, `key_vault` |
-| Exact data roles | Each connection is declared (`from`, `to`, `kind`, `can`) and gets one data role on the narrowest resource: Data Sender on the topic it sends to, Data Receiver on its own subscription, never both, never namespace-wide. | [`connections`](../../terraform/modules/basic/connections), `function_app_stack` (`connections`) |
+| Exact data roles | Each connection is declared (`from`, `to`, `kind`, `can`) and gets one data role on the narrowest resource: Data Sender on the topic it sends to, Data Receiver on its own subscription, with entity scope validated per connection. | [`connections`](../../terraform/modules/basic/connections), `function_app_stack` (`connections`) |
 | No shared identity | Each application has its own identity. The landing zone's shared identity is off by default and gets no roles of its own. | `integration_landing_zone` (`create_workload_identity`) |
 | Network | Key Vault denies by default (`network_acls` null means Deny); only our subnets, private endpoints or an agent IP for the time of a run get in. In `private_endpoints` mode the vaults and Service Bus have no public endpoint. | `key_vault`, example `network_mode` |
-| Secrets | Prefer none. The few that remain are written with write-only arguments (`value_wo`) from ephemeral variables and never reach the plan file or the state. No module outputs a key or connection string. | `function_app_stack` (`key_vault_secret_names`), `key_vault_secrets_put_once`, `key_vault_secret` |
+| Secrets | Use ephemeral inputs and write-only Key Vault arguments. APIM subscription keys can remain in the source resource state. Secret named values require Key Vault references. | `function_app_stack`, `key_vault_secrets_put_once`, `api_management_subscription`, `api_management_named_values` |
 | Key Vault | Purge protection on and 90 days of retention by default (off only in test environments that are rebuilt with the same names), no ARM template reads, the deployer gets Secrets Officer only on a vault it writes to. | `key_vault`, `integration_landing_zone` (`deployer_writes_secrets`) |
 | Pipelines | The smallest role on the smallest scope, the role catalogue in the RBAC Administrator condition, production only from `main`. | [role assignments](role-assignments.md), [pipeline identities](pipeline-identities.md) |
 | APIs | OAuth 2.0: an app registration per API with app roles (`Orders.Read`, `Orders.Write`), assignment required, the role checked per operation in API Management and in the API. | [`api_management_api`](../../terraform/modules/basic/api_management_api) (`app_roles`, `callers`), [`api_management_api_operation`](../../terraform/modules/basic/api_management_api_operation) (`required_roles`), [`api_management`](../../terraform/modules/basic/api_management) |
@@ -38,7 +35,7 @@ product. The developer portal has no Entra sign-in (and no client secret) unless
 | `service_bus`, `service_bus_messaging`, `integration_landing_zone` | `local_auth_enabled` | `true` | `false` |
 | `service_bus` | `authorization_rule`, key and connection string outputs | available | removed |
 | `storage_account_public` | `shared_access_key_enabled` / `default_to_oauth_authentication` | `true` / `false` | `false` / `true` |
-| `storage_account_public`, `log_analytics_workspace`, `application_insights`, `monitoring` | connection string, workspace key, instrumentation key outputs | available | removed (the account key stays only for the Azure Files content share of Y1/EP plans) |
+| `storage_account_public`, `log_analytics_workspace`, `application_insights`, `monitoring` | connection string, workspace key, instrumentation key outputs | available | Application Insights connection strings remain sensitive outputs. The storage key output is populated when Shared Key is enabled. |
 | `storage_blob` | SAS token from the account connection string | generated | removed: readers get a data role |
 | `key_vault` | purge protection / retention / template deployment / deployer as Secrets Officer / firewall | off / 7 / on / on / open | on / 90 / off / off / Deny |
 | `integration_landing_zone` | shared workload identity with Sender + Receiver on the namespace | on | off, no roles |

@@ -8,6 +8,7 @@ Adds an operation with its own policy to an existing API Management API.
 module "api_management_api_operation" {
   source = "git::https://github.com/rozekszymon/azure-integration-platform.git//terraform/modules/basic/api_management_api_operation?ref=main"
 
+  required_roles         = ["Orders.Read"]
   operation_id           = "get-order"
   operation_display_name = "Get order"
   description            = "Returns one order"
@@ -54,7 +55,7 @@ module "api_management_api_operation" {
 | http\_method | The HTTP method. Valid values: https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/api_management_api_operation#method | `string` | n/a | yes |
 | operation\_display\_name | The APIM operation display name | `string` | n/a | yes |
 | operation\_id | The operation id | `string` | n/a | yes |
-| required\_roles | App roles (any of) the caller's token must hold for this operation, e.g. ["Orders.Write"] for POST. Checked on the token that the API policy validated (context.Variables["jwt"]); a missing role returns 403. An empty list accepts any role of the API: set it on purpose. | `list(string)` | n/a | yes |
+| required\_roles | The caller must hold at least one listed app role, e.g. Orders.Write for POST. | `list(string)` | n/a | yes |
 | resource\_group\_name | The name of the resource group where the APIM is located. | `string` | n/a | yes |
 | url\_template | The URL template | `string` | n/a | yes |
 | custom\_backend\_policy | Additional backend xml policies | `string` | `null` | no |

@@ -121,6 +121,7 @@ network instead: see [docs/networking.md](../docs/networking.md).
 | `TfVarSecrets` | `[]` | Names of secret Terraform variables mapped from `TF_VAR_<name>`. |
 | `ProvisionInfra` | `true` | Plan and apply. Off: only outputs are read for the app deploy. |
 | `DeployApplication` | `true` | Run `DeployApplicationTemplate` after apply. |
+| `ApplicationOutputs` | `[]` | List the Terraform outputs needed by application tasks. Only non-sensitive resource names are exported as `TF_OUT_<name>`. |
 | `DeployApplicationTemplate` | `""` | Step template, gets `environment` and `serviceConnection`; outputs are in `$(TF_OUT_<name>)`. |
 | `TerraformVersion` | `1.17.3` | Exact version, verified against HashiCorp's SHA256SUMS. |
 | `Pool` | `vmImage: ubuntu-latest` | Agent pool for the Terraform stages. |

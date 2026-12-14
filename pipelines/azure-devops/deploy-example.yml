@@ -70,6 +70,11 @@ stages:
       WorkingDirectory: terraform/examples/integration_platform
       StateKeyPrefix: integration_platform- # same state blob as the GitHub workflow, so both pipelines manage one deployment
       VariableGroupName: integration-platform
+      ApplicationOutputs:
+        - publisher_function_app_name
+        - publisher_resource_group_name
+        - subscriber_function_app_name
+        - subscriber_resource_group_name
       DeployApplicationTemplate: /pipelines/azure-devops/examples/integration-platform/application.yml
       Stages:
         - stage: ${{ parameters.Environment }}

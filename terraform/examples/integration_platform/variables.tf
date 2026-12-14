@@ -47,7 +47,12 @@ variable "create_resource_groups" {
 }
 
 variable "key_vault_purge_protection_enabled" {
-  type        = bool
+  type     = bool
+  nullable = false
+  validation {
+    condition     = var.key_vault_purge_protection_enabled || contains(["dev", "tst"], var.environment)
+    error_message = "Only dev and tst may disable Key Vault purge protection."
+  }
   description = "Purge protection on both Key Vaults. Keep it on wherever the environment is not torn down and rebuilt with the same names (acc, prd); dev.tfvars turns it off."
   default     = true
 }

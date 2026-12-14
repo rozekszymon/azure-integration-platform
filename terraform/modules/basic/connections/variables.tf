@@ -11,6 +11,14 @@ variable "connections" {
 
   validation {
     condition = alltrue([
+      for c in values(var.connections) : !startswith(c.kind, "servicebus_") ||
+      can(regex(module.role_catalogue.service_bus_scope_patterns[c.kind], c.to))
+    ])
+    error_message = "Use the full Service Bus entity ID matching the connection kind. Namespace scopes are prohibited."
+  }
+
+  validation {
+    condition = alltrue([
       for connection in values(var.connections) :
       can(jsondecode(file("${path.module}/../role_catalogue/roles.json")).connections[connection.kind][connection.can])
     ])

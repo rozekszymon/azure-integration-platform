@@ -23,6 +23,15 @@ variables {
   subscription_id = "00000000-0000-0000-0000-000000000000"
 }
 
+run "reject_unprotected_production_vaults" {
+  command = plan
+  variables {
+    environment                        = "prd"
+    key_vault_purge_protection_enabled = false
+  }
+  expect_failures = [var.key_vault_purge_protection_enabled]
+}
+
 run "plan_dev" {
   command = plan
 

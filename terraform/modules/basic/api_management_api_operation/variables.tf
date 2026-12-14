@@ -72,5 +72,11 @@ variable "template_parameters" {
 }
 variable "required_roles" {
   type        = list(string)
-  description = "App roles (any of) the caller's token must hold for this operation, e.g. [\"Orders.Write\"] for POST. Checked on the token that the API policy validated (context.Variables[\"jwt\"]); a missing role returns 403. An empty list accepts any role of the API: set it on purpose."
+  description = "The caller must hold at least one listed app role, e.g. Orders.Write for POST."
+  nullable    = false
+
+  validation {
+    condition     = length(var.required_roles) > 0 && alltrue([for role in var.required_roles : can(regex("^[A-Za-z][A-Za-z0-9]*[.][A-Za-z][A-Za-z0-9.]*$", role))])
+    error_message = "Provide at least one app role in Resource.Permission format."
+  }
 }

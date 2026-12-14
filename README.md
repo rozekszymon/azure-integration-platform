@@ -43,8 +43,8 @@ The output above is the real output of the example test in the [terraform workfl
   application (`function_app_stack`), built from 33 basic modules with one Azure resource each.
 - Private networking when you need it: one switch puts the platform in a VNet, with service endpoints or
   private endpoints and private DNS, tested live on Azure ([how to choose](docs/networking.md)).
-- Security first: no keys or connection strings anywhere, one exact data role per declared connection, OAuth 2.0
-  app roles for APIs, and pipelines that sign in with OIDC with the smallest role on the smallest scope
+- Security first: managed identities by default, entity-scoped Service Bus roles, OAuth 2.0
+  app roles for APIs, and pipelines that sign in with OIDC
   ([how](#security-first), tested live on 2026-12-14).
 - Tested before it touches Azure: `terraform test` with mocked providers in CI on every pull request.
 - Run on real Azure: sample .NET 10 publisher and subscriber function apps and a Service Bus load test, with
@@ -146,19 +146,42 @@ Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.m
 
 ## Security first
 
-Every connection between people, applications, pipelines and Azure goes through Entra ID and gets exactly the
-rights it needs. There are no keys to fall back on.
+The integration example uses managed identities with Service Bus local authentication and Storage Shared Key
+disabled by default. The [connections module](terraform/modules/basic/connections) checks the Service Bus resource
+ID against the declared entity type. Senders target a topic or queue and receivers target a subscription or queue.
+Function hosts receive three data roles on their host storage account, including Storage Blob Data Owner.
+Keep that account dedicated to the host.
 
-- No keys: Service Bus local auth and Storage shared key are off, no module outputs a key or connection string,
-  and the few secrets left are written with write-only `value_wo` so they never reach the state.
-- Declared connections: an application says what it talks to (`basic/connections`) and gets one data role on that
-  one resource, for example *Data Sender* on its topic, never namespace-wide.
-- Least-privilege pipelines: a vending pipeline creates the resource groups; the deploy identity gets *Contributor*
-  on those groups only and the plan identity a read-only custom role.
-- OAuth 2.0 for APIs: an app registration per API with app roles, checked per operation in API Management.
+Key Vault requires RBAC and defaults to a deny firewall. The example allows purge protection to be disabled
+only in `dev` and `tst`. The default [public network mode](docs/networking.md) uses public endpoints for
+Functions, SCM, Service Bus, storage and Key Vault. Endpoint availability and data access are separate controls.
+
+**Treat state and saved plans as confidential.** The library includes optional key-based storage, APIM subscriptions
+and developer portal credentials. Sensitive outputs include Application Insights connection strings and, when
+Shared Key is enabled, the storage account key. Write-only Key Vault arguments protect the destination write.
+The source resource can still retain a credential in state. See the [security guide](docs/security/security-first.md)
+and [upgrade notes](docs/upgrading.md).
+
+![Declared connections](docs/diagrams/declared-connections.png)
+
+A separate vending pipeline reads [`platform/projects.yaml`](platform/projects.yaml),
+creates the resource groups with the shared naming module (identical in Terraform and Bicep) and gives the deploy
+identity Contributor on those groups only, the plan identity the custom *Terraform Plan Reader* (Reader plus reading
+Function App and slot settings) and the developers their group role. Keep plaintext credentials out of app settings.
+The plan and vending identities also have write access to the state container in the
+[documented setup](docs/security/pipeline-identities.md). Verify environment approvals, branch checks, service
+connection permissions and state access independently before production use.
+
+![Pipeline identities](docs/diagrams/pipeline-identities.png)
+
+The [OAuth API module](terraform/modules/basic/api_management_api) requires app role assignment and validates the
+token in APIM. Define each operation with [api_management_api_operation](terraform/modules/basic/api_management_api_operation)
+and supply a nonempty `required_roles` list. A caller needs at least one listed role. Review imported operations
+separately for policy coverage. Use Key Vault references for secret APIM named values.
+
+![API access with OAuth 2.0](docs/diagrams/apim-oauth-app-roles.png)
+
 - Guardrails: gitleaks and Checkov on every pull request, actions pinned to commit SHAs, provider lock files.
-
-![Pipeline identities: vending creates resource groups, deploy gets Contributor only on them](docs/diagrams/pipeline-identities.png)
 
 Rules and changed defaults: [docs/security/security-first.md](docs/security/security-first.md). Pipelines:
 [pipeline identities](docs/security/pipeline-identities.md). CI and supply chain: [guardrails](docs/security/guardrails.md).
@@ -192,7 +215,7 @@ The full list with what each run verified: [docs/testing/live-tests.md](docs/tes
 
 **Latest live run: 2026-12-14, Azure DevOps, `dev`, security first** ([every check with a screenshot](docs/testing/security-evidence.md))
 
-No keys:
+Key authentication tests in the deployed example
 
 - ✅ 100 of 100 orders delivered through Service Bus with managed identities only, 0 dead letters
 - ✅ A SAS token is refused with 401 (Service Bus local auth off), and the refusal is logged in Log Analytics

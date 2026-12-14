@@ -25,15 +25,20 @@ run "write_needs_write_role" {
   }
 }
 
-run "no_roles_means_any_api_role" {
+run "reject_empty_roles" {
   command = plan
 
   variables {
     required_roles = []
   }
 
-  assert {
-    condition     = !strcontains(azurerm_api_management_api_operation_policy.operation-policies.xml_content, "403")
-    error_message = "An empty list adds no extra check (the API policy still requires one of the API's roles)."
+  expect_failures = [var.required_roles]
+}
+
+run "reject_malformed_role" {
+  command = plan
+  variables {
+    required_roles = ["Orders.Write&"]
   }
+  expect_failures = [var.required_roles]
 }

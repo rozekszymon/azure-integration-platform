@@ -31,7 +31,6 @@ resource "azurerm_api_management_api_operation_policy" "operation-policies" {
 <policies>
   <inbound>
     <base />
-    %{if length(var.required_roles) > 0}
     <choose>
       <when condition="@(!((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;roles&quot;, new string[0]).Intersect(new [] { ${join(", ", [for r in var.required_roles : "&quot;${r}&quot;"])} }).Any())">
         <return-response>
@@ -40,7 +39,6 @@ resource "azurerm_api_management_api_operation_policy" "operation-policies" {
         </return-response>
       </when>
     </choose>
-    %{endif}
     %{if var.custom_xml_policy_prepend != null}
       ${var.custom_xml_policy_prepend}
       %{endif}

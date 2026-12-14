@@ -7,7 +7,7 @@
 #                   (plans/<state key>/<build id>.tar in the state container), the readable plan.txt is
 #                   published as a pipeline artifact
 #   Deploy_<stage>  deployment job on an Azure DevOps Environment (approvals and checks live there):
-#                   applies exactly the reviewed plan, deletes it, exports terraform outputs as TF_OUT_<name>
+#                   applies exactly the reviewed plan, deletes it, exports approved resource names as TF_OUT_<name>
 #                   variables, then runs the caller's application step template.
 #
 # State: an azurerm backend in a storage account. Its location comes from the variable group
@@ -29,6 +29,9 @@ parameters:
   - name: VariableGroupName
     type: string
     default: ""
+  - name: ApplicationOutputs
+    type: object
+    default: []
   - name: TfVarSecrets
     type: object
     default: []
@@ -82,8 +85,8 @@ stages:
                 steps:
                   - ${{ if containsValue(parameters.MainOnlyStages, s.stage) }}:
                       - script: |
-                          if [ "$(Build.SourceBranch)" != refs/heads/main ]; then
-                            echo "##vso[task.logissue type=error]${{ s.stage }} deploys only from main, this run is on $(Build.SourceBranch)."
+                          if [ "$BUILD_SOURCEBRANCH" != refs/heads/main ]; then
+                            echo "##vso[task.logissue type=error]Deployment requires the main branch."
                             exit 1
                           fi
                         displayName: ${{ s.stage }} only from main
@@ -98,6 +101,11 @@ stages:
                       serviceConnection: ${{ coalesce(s.planServiceConnection, s.serviceConnection) }}
                       workingDirectory: $(Build.SourcesDirectory)/${{ parameters.WorkingDirectory }}
                       env:
+                        TFSTATE_STORAGE_ACCOUNT: $(TFSTATE_STORAGE_ACCOUNT)
+                        TFSTATE_CONTAINER: $(TFSTATE_CONTAINER)
+                        TFSTATE_RESOURCE_GROUP: $(TFSTATE_RESOURCE_GROUP)
+                        STATE_PREFIX: ${{ parameters.StateKeyPrefix }}
+                        TARGET_STAGE: ${{ s.stage }}
                         ${{ each secret in parameters.TfVarSecrets }}:
                           TF_VAR_${{ secret }}: $(TF_VAR_${{ secret }})
                         # A "true"/"false" value is turned into a YAML boolean and rendered as True/False;
@@ -111,15 +119,15 @@ stages:
                             TF_VAR_${{ pair.key }}: ${{ pair.value }}
                       script: |
                         terraform init -lockfile=readonly \
-                          -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
-                          -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
-                          -backend-config="container_name=$(TFSTATE_CONTAINER)" \
-                          -backend-config="key=${{ parameters.StateKeyPrefix }}${{ s.stage }}.tfstate" \
+                          -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+                          -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+                          -backend-config="container_name=$TFSTATE_CONTAINER" \
+                          -backend-config="key=${STATE_PREFIX}${TARGET_STAGE}.tfstate" \
                           -backend-config="use_azuread_auth=true"
                         terraform fmt -check -recursive
                         terraform validate
                         set +e
-                        terraform plan -var-file="environments/${{ s.stage }}.tfvars" -out=tfplan -detailed-exitcode
+                        terraform plan -var-file="environments/${TARGET_STAGE}.tfvars" -out=tfplan -detailed-exitcode
                         code=$?
                         set -e
                         if [ "$code" -eq 1 ]; then exit 1; fi
@@ -130,8 +138,8 @@ stages:
                         if [ "$changes" = true ]; then
                           # The plan file holds secret values in cleartext: it goes next to the state, never into an artifact.
                           tar -cf "$(Agent.TempDirectory)/plan.tar" tfplan .terraform.lock.hcl
-                          az storage blob upload --auth-mode login --account-name "$(TFSTATE_STORAGE_ACCOUNT)" \
-                            --container-name "$(TFSTATE_CONTAINER)" --name "plans/${{ parameters.StateKeyPrefix }}${{ s.stage }}/$(Build.BuildId).tar" \
+                          az storage blob upload --auth-mode login --account-name "$TFSTATE_STORAGE_ACCOUNT" \
+                            --container-name "$TFSTATE_CONTAINER" --name "plans/${STATE_PREFIX}${TARGET_STAGE}/$(Build.BuildId).tar" \
                             --file "$(Agent.TempDirectory)/plan.tar" --overwrite -o none
                           rm -f "$(Agent.TempDirectory)/plan.tar"
                         fi
@@ -172,8 +180,8 @@ stages:
                     # from another branch either. The Branch control check on the environment is the real guard.
                     - ${{ if containsValue(parameters.MainOnlyStages, s.stage) }}:
                         - script: |
-                            if [ "$(Build.SourceBranch)" != refs/heads/main ]; then
-                              echo "##vso[task.logissue type=error]${{ s.stage }} deploys only from main, this run is on $(Build.SourceBranch)."
+                            if [ "$BUILD_SOURCEBRANCH" != refs/heads/main ]; then
+                              echo "##vso[task.logissue type=error]Deployment requires the main branch."
                               exit 1
                             fi
                           displayName: ${{ s.stage }} only from main
@@ -187,28 +195,36 @@ stages:
                         displayName: terraform apply and outputs
                         serviceConnection: ${{ s.serviceConnection }}
                         workingDirectory: $(Build.SourcesDirectory)/${{ parameters.WorkingDirectory }}
+                        env:
+                          TFSTATE_STORAGE_ACCOUNT: $(TFSTATE_STORAGE_ACCOUNT)
+                          TFSTATE_CONTAINER: $(TFSTATE_CONTAINER)
+                          TFSTATE_RESOURCE_GROUP: $(TFSTATE_RESOURCE_GROUP)
+                          STATE_PREFIX: ${{ parameters.StateKeyPrefix }}
+                          TARGET_STAGE: ${{ s.stage }}
+                          APPLICATION_OUTPUTS: ${{ convertToJson(parameters.ApplicationOutputs) }}
+                          HAS_CHANGES: $(hasChanges)
                         script: |
-                          plan_blob="plans/${{ parameters.StateKeyPrefix }}${{ s.stage }}/$(Build.BuildId).tar"
-                          storage=(--auth-mode login --account-name "$(TFSTATE_STORAGE_ACCOUNT)" --container-name "$(TFSTATE_CONTAINER)" --name "$plan_blob" -o none)
-                          if [ "$(hasChanges)" = "true" ]; then
+                          plan_blob="plans/${STATE_PREFIX}${TARGET_STAGE}/$(Build.BuildId).tar"
+                          storage=(--auth-mode login --account-name "$TFSTATE_STORAGE_ACCOUNT" --container-name "$TFSTATE_CONTAINER" --name "$plan_blob" -o none)
+                          if [ "$HAS_CHANGES" = "true" ]; then
                             # The reviewed plan and its lock file, before init so init uses the same provider versions.
                             az storage blob download "${storage[@]}" --file "$(Agent.TempDirectory)/plan.tar"
                             tar -xf "$(Agent.TempDirectory)/plan.tar"
                             rm -f "$(Agent.TempDirectory)/plan.tar"
                           fi
                           terraform init -lockfile=readonly \
-                            -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
-                            -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
-                            -backend-config="container_name=$(TFSTATE_CONTAINER)" \
-                            -backend-config="key=${{ parameters.StateKeyPrefix }}${{ s.stage }}.tfstate" \
+                            -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+                            -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+                            -backend-config="container_name=$TFSTATE_CONTAINER" \
+                            -backend-config="key=${STATE_PREFIX}${TARGET_STAGE}.tfstate" \
                             -backend-config="use_azuread_auth=true"
-                          if [ "$(hasChanges)" = "true" ]; then
+                          if [ "$HAS_CHANGES" = "true" ]; then
                             firewall="$(Build.SourcesDirectory)/pipelines/scripts/deployer-firewall.sh"
                             open_firewalls="${{ parameters.OpenDataPlaneFirewalls }}"
                             cleanup() {
                               # A plan is applied once; plans that are never applied are removed by the lifecycle rule.
                               rm -f tfplan
-                              az storage blob delete "${storage[@]}" || echo "##vso[task.logissue type=warning]Could not delete $plan_blob."
+                              az storage blob delete "${storage[@]}" || echo "##vso[task.logissue type=warning]Could not delete the saved plan."
                               if [ "${open_firewalls,,}" = "true" ]; then "$firewall" close; fi
                             }
                             trap cleanup EXIT
@@ -216,9 +232,8 @@ stages:
                             # Applies exactly what was reviewed. Terraform refuses a stale plan.
                             terraform apply tfplan
                           fi
-                          # Non-sensitive outputs become TF_OUT_<name> variables for the application steps.
-                          terraform output -json \
-                            | jq -r 'to_entries[] | select(.value.sensitive | not) | "##vso[task.setvariable variable=TF_OUT_\(.key)]\(.value.value | tostring)"'
+                          # Emit only approved application resource names.
+                          terraform output -json | jq -r --argjson names "$APPLICATION_OUTPUTS" -f "$BUILD_SOURCESDIRECTORY/pipelines/scripts/application-outputs.jq"
                           # After apply, which would otherwise reset the SCM rules of an app whose site config it changes.
                           open_scm="${{ and(eq(parameters.OpenDataPlaneFirewalls, true), eq(parameters.DeployApplication, true), ne(parameters.DeployApplicationTemplate, '')) }}"
                           if [ "${open_scm,,}" = "true" ]; then
