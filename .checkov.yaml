@@ -1,0 +1,38 @@
+# Checkov (IaC static analysis) for the Terraform in this repository: scripts/security-scan.sh and CI.
+# Every skipped check has a reason. A new failing check fails the build: fix it or add it here with a reason.
+framework:
+  - terraform
+  - github_actions
+directory:
+  - terraform
+  - .github/workflows
+compact: true
+quiet: true
+download-external-modules: false
+skip-download: true
+skip-check:
+  # Customer-managed keys and double encryption: Microsoft-managed keys are the default for this platform; CMK
+  # adds a Key Vault key lifecycle per service and is a per-company decision.
+  - CKV2_AZURE_1
+  - CKV_AZURE_199
+  - CKV_AZURE_201
+  # Network: storage_account_public, key_vault and API Management are locked down by the example's network_mode
+  # (service_endpoints / private_endpoints); the modules keep public mode for the cheap dev setup.
+  - CKV_AZURE_35
+  - CKV_AZURE_36
+  - CKV_AZURE_59
+  - CKV2_AZURE_32
+  - CKV2_AZURE_33
+  - CKV_AZURE_174
+  # Storage analytics logging (classic): diagnostic settings to Log Analytics are used instead.
+  - CKV_AZURE_33
+  - CKV2_AZURE_21
+  # Zone redundancy is a cost decision per environment (sku input), not a module default.
+  - CKV_AZURE_225
+  # Custom DNS servers come from a hub when there is one; Azure DNS is the default.
+  - CKV_AZURE_183
+  # Secret expiry: the remaining secrets are third-party values the owner rotates; their expiry is set by the
+  # owner of the value, not by Terraform.
+  - CKV_AZURE_41
+  # deploy-example takes the target environment as a workflow_dispatch input; prd is still main-only.
+  - CKV_GHA_7

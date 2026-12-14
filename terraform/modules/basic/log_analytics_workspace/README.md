@@ -59,6 +59,5 @@ module "log_analytics_workspace" {
 | id | n/a |
 | location | n/a |
 | name | n/a |
-| primary\_key | n/a |
 | workspace\_id | n/a |
 <!-- END_TF_DOCS -->

@@ -6,8 +6,9 @@ data "azurerm_api_management_product" "product" {
   resource_group_name = var.resource_group_name
 }
 
-// A subscription key for a consumer (e.g. a Function App calling APIs through APIM).
-// Scope it to a product, or to all APIs when product_name is null.
+// A subscription key for a consumer that cannot use OAuth 2.0 (a third party). Internal callers (Function Apps,
+// services) don't get keys: they call with an Entra token and an app role (api_management_api callers).
+// Scope it to a product, never to all APIs.
 resource "azurerm_api_management_subscription" "subscription" {
   subscription_id     = var.name
   display_name        = var.display_name != null ? var.display_name : var.name
@@ -22,8 +23,9 @@ resource "azurerm_api_management_subscription" "subscription" {
 resource "azurerm_key_vault_secret" "primary_key" {
   count = var.key_vault_secret == null ? 0 : 1
 
-  name         = var.key_vault_secret.name
-  key_vault_id = var.key_vault_secret.key_vault_id
-  value        = azurerm_api_management_subscription.subscription.primary_key
-  content_type = "APIM subscription key"
+  name             = var.key_vault_secret.name
+  key_vault_id     = var.key_vault_secret.key_vault_id
+  value_wo         = azurerm_api_management_subscription.subscription.primary_key
+  value_wo_version = var.key_vault_secret.version
+  content_type     = "APIM subscription key"
 }

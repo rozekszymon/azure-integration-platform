@@ -23,6 +23,7 @@ resource "azurerm_storage_account" "storage_account" {
   nfsv3_enabled                   = var.nfsv3_enabled
   is_hns_enabled                  = var.is_hns_enabled
   shared_access_key_enabled       = var.shared_access_key_enabled
+  local_user_enabled              = false // SFTP/local users authenticate with keys or passwords
   public_network_access           = var.public_network_access
   default_to_oauth_authentication = var.default_to_oauth_authentication
   tags                            = var.tags

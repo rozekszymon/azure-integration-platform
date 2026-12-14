@@ -1,17 +1,5 @@
 data "azurerm_client_config" "current" {}
 
-locals {
-  secret_administrator_ids = distinct(concat(
-    var.secret_administrators,
-    var.add_current_principal_as_administrator ? [data.azurerm_client_config.current.object_id] : []
-  ))
-
-  secret_reader_ids = [
-    for object_id in distinct(var.secret_readers) : object_id
-    if !contains(local.secret_administrator_ids, object_id)
-  ]
-}
-
 resource "azurerm_key_vault" "key_vault" {
   name                            = var.name
   location                        = var.location
@@ -25,42 +13,11 @@ resource "azurerm_key_vault" "key_vault" {
   public_network_access_enabled   = var.public_network_access_enabled
   tags                            = var.tags
 
-  dynamic "network_acls" {
-    for_each = var.network_acls == null ? [] : [var.network_acls]
-
-    content {
-      bypass                     = network_acls.value.bypass
-      default_action             = network_acls.value.default_action
-      ip_rules                   = network_acls.value.ip_rules
-      virtual_network_subnet_ids = network_acls.value.virtual_network_subnet_ids
-    }
-  }
-
-  // Access policies are only used when RBAC authorization is disabled.
-  dynamic "access_policy" {
-    for_each = var.enable_rbac ? [] : local.secret_administrator_ids
-
-    content {
-      tenant_id               = data.azurerm_client_config.current.tenant_id
-      object_id               = access_policy.value
-      secret_permissions      = ["Get", "List", "Set", "Delete", "Recover", "Backup", "Restore", "Purge"]
-      certificate_permissions = []
-      key_permissions         = []
-      storage_permissions     = []
-    }
-  }
-
-  dynamic "access_policy" {
-    for_each = var.enable_rbac ? [] : local.secret_reader_ids
-
-    content {
-      tenant_id               = data.azurerm_client_config.current.tenant_id
-      object_id               = access_policy.value
-      secret_permissions      = ["Get", "List"]
-      certificate_permissions = []
-      key_permissions         = []
-      storage_permissions     = []
-    }
+  network_acls {
+    default_action             = "Deny"
+    bypass                     = var.network_acls.bypass
+    ip_rules                   = var.network_acls.ip_rules
+    virtual_network_subnet_ids = var.network_acls.virtual_network_subnet_ids
   }
 }
 
@@ -69,11 +26,10 @@ module "role_catalogue" {
   source = "../role_catalogue"
 }
 
-// With RBAC enabled, the same lists are translated into role assignments.
 // The deployer gets its own count-based assignment so for_each keys only come from caller input
 // (known at plan time even when this module has depends_on or the client config is read late).
 resource "azurerm_role_assignment" "current_principal" {
-  count = var.enable_rbac && var.add_current_principal_as_administrator ? 1 : 0
+  count = var.add_current_principal_as_administrator ? 1 : 0
 
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets Officer"
@@ -84,7 +40,7 @@ resource "azurerm_role_assignment" "current_principal" {
 // Azure RBAC can take minutes to apply. Callers that write secrets depend on this module, so the first write
 // waits here instead of failing with 403. Only runs when the assignment is created.
 resource "time_sleep" "current_principal_propagation" {
-  count = var.enable_rbac && var.add_current_principal_as_administrator ? 1 : 0
+  count = var.add_current_principal_as_administrator ? 1 : 0
 
   create_duration = var.role_propagation_wait
   triggers = {
@@ -93,7 +49,7 @@ resource "time_sleep" "current_principal_propagation" {
 }
 
 resource "azurerm_role_assignment" "secret_administrators" {
-  for_each = var.enable_rbac ? toset(var.secret_administrators) : toset([])
+  for_each = toset(var.secret_administrators)
 
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets Officer"
@@ -109,7 +65,7 @@ resource "azurerm_role_assignment" "secret_administrators" {
 }
 
 resource "azurerm_role_assignment" "secret_readers" {
-  for_each = var.enable_rbac ? setsubtract(toset(var.secret_readers), toset(var.secret_administrators)) : toset([])
+  for_each = setsubtract(toset(var.secret_readers), toset(var.secret_administrators))
 
   scope                = azurerm_key_vault.key_vault.id
   role_definition_name = "Key Vault Secrets User"

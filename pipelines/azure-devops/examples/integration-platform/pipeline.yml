@@ -1,6 +1,7 @@
 # Example Azure DevOps pipeline for terraform/examples/integration_platform.
 # Copy it (and application.yml) to deployment/<Component>/ in your repository and adjust the values
-# marked with <...>. Shape: Build -> dev -> tst -> acc -> prd, every environment Plan -> approval -> Deploy.
+# marked with <...>. Copy pipelines/scripts into the same path in the consuming repository.
+# Shape: Build -> dev -> tst -> acc -> prd, every environment Plan -> approval -> Deploy.
 trigger:
   branches:
     include:
@@ -80,10 +81,13 @@ stages:
       OpenDataPlaneFirewalls: ${{ ne(parameters.NetworkMode, 'public') }}
       WorkingDirectory: ${{ variables.workingDirectory }}
       StateKeyPrefix: integration_platform-
-      # Variable groups integration-platform-dev, -tst, -acc, -prd hold TFSTATE_* and the secrets below.
+      # Variable groups integration-platform-dev, -tst, -acc, -prd hold TFSTATE_* only: the example has no secrets.
       VariableGroupName: integration-platform
-      TfVarSecrets:
-        - external_api_client_secret
+      ApplicationOutputs:
+        - publisher_function_app_name
+        - publisher_resource_group_name
+        - subscriber_function_app_name
+        - subscriber_resource_group_name
       DeployApplicationTemplate: /deployment/IntegrationPlatform/application.yml@self
       Stages:
         - stage: dev

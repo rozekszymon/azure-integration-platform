@@ -111,7 +111,7 @@ What it should look like:
 
 | Role | Scope | Why |
 | --- | --- | --- |
-| Contributor | subscription | create the resource groups and resources |
+| Contributor | the project's resource groups (created by the vending pipeline); subscription only for the quick start with `create_resource_groups = true` | create and change the resources |
 | Storage Blob Data Contributor | the `tfstate` container (or state storage account) | read and write the state blob |
 | Role Based Access Control Administrator, **with a condition** | subscription | the modules create role assignments for the managed identities, but only for the data roles listed below |
 
@@ -125,6 +125,12 @@ az role assignment create --assignee-object-id "$SP_OBJECT_ID" --assignee-princi
 ```
 
 ![Contributor and RBAC Administrator on the subscription](images/03-subscription-iam-sp.png)
+
+> **Least privilege (recommended).** Don't keep Contributor on the subscription. Let the resource group vending
+> pipeline create the groups and give this identity Contributor on them only, with a second identity holding
+> Terraform Plan Reader (Reader + reading app settings) for `terraform plan`: [docs/security/pipeline-identities.md](../security/pipeline-identities.md)
+> (setup: `scripts/setup/delegate-resource-group-vending.sh` / `.ps1`, pipeline `resource-groups.yml`).
+> Once the groups exist, remove the subscription assignment.
 
 The RBAC Administrator role gets the Microsoft condition *Constrain roles and principal types*
 ([example](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types)):
@@ -220,9 +226,10 @@ Variables on both environments (they are IDs, not secrets, but keep them out of 
 
 ![Environment variables](images/08c-github-env-dev-variables.png)
 
-Secret Terraform variables go into one secret `TF_VARS_JSON` on `dev-plan`, for example
-`{"external_api_client_secret": "..."}`. The plan job turns every key into `TF_VAR_<key>` and masks the
-values. With the GitHub CLI:
+The example needs no secret Terraform variables: every connection uses a managed identity. A root module that
+does need one puts it into one secret `TF_VARS_JSON` on `dev-plan` (the plan job turns every key into
+`TF_VAR_<key>` and masks the values) and declares it `ephemeral` with a write-only argument, so it never reaches the
+plan file or the state ([pipelines/README.md](../../pipelines/README.md)). With the GitHub CLI:
 
 ```bash
 for ENV in dev-plan dev; do
@@ -234,7 +241,6 @@ for ENV in dev-plan dev; do
   gh variable set TFSTATE_STORAGE_ACCOUNT --env "$ENV" --body "$STATE_SA"
   gh variable set TFSTATE_CONTAINER --env "$ENV" --body tfstate
 done
-gh secret set TF_VARS_JSON --env dev-plan --body '{"external_api_client_secret":"<value>"}'
 ```
 
 Reviewers and the `main` branch rule are quickest to set in the web UI, as in the screenshots.
@@ -293,8 +299,7 @@ The deploy stage waits here after the plan is published.
 ### Variable group
 
 *Pipelines > Library > + Variable group* `integration-platform-dev` with `TFSTATE_RESOURCE_GROUP`,
-`TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` and the secret `TF_VAR_external_api_client_secret`
-(lock icon) ([variable groups](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups)).
+`TFSTATE_STORAGE_ACCOUNT` and `TFSTATE_CONTAINER`; no secrets ([variable groups](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/variable-groups)).
 The name is `<VariableGroupName>-<stage>`, as `stages.yml` expects.
 
 ![Variable group](images/12-ado-variable-group.png)
@@ -332,6 +337,7 @@ replaces or removes resources there, remove it with `-Remove` (`--remove` in bas
 - [ ] State storage: shared key access disabled, container `tfstate`, lifecycle rule for `tfstate/plans/`
 - [ ] App registration: single tenant, no secrets, federated credentials for `<env>-plan`, `<env>` and the Azure DevOps connection
 - [ ] Roles: Contributor, Storage Blob Data Contributor on state, RBAC Administrator with the condition from `scripts/setup/delegate-role-assignments.sh`
+- [ ] Least privilege: vending identity set up with `delegate-resource-group-vending.sh`, resource groups created by `resource-groups.yml`, deploy identity Contributor on those groups only, plan identity Terraform Plan Reader (`sc-azure-iac-<env>-plan`)
 - [ ] `acc`/`prd`: resource groups locked by the owner with `scripts/setup/lock-resource-groups.ps1` after the first apply
 - [ ] GitHub: environments `<env>-plan` and `<env>` (reviewers, `main` only), 6 variables, `TF_VARS_JSON`
 - [ ] Azure DevOps: service connection, environment with approval, variable group, pipeline, a parallel job

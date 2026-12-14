@@ -1,0 +1,28 @@
+# Projects that get resource groups, read by the resource group vending pipeline
+# (terraform/platform/resource_groups, pipelines/azure-devops/resource-groups.yml).
+#
+# A new project is a pull request to this file. After review and merge, the vending pipeline creates the resource
+# groups of every listed environment with the naming module (the same names the deployment derives), gives the
+# deployment identity Contributor on them only, the plan identity Reader, and the project's developer group access.
+# No IDs here: developer groups are referenced by key and resolved from the pipeline's variable group.
+#
+# workload      naming module "workload" (resource groups rg-<workload>-<env>-<region> and
+#               rg-<workload>-<application>-<env>-<region>)
+# applications  one resource group per application
+# environments  where it exists
+# developers    key into the developer_groups variable (object IDs of Entra groups)
+# owner, cost_center  tags on every resource group
+
+shared:
+  owner: platform-team
+  cost_center: integration-platform
+  developers: platform
+  environments: [dev, tst, acc, prd]
+
+projects:
+  orders:
+    owner: orders-team
+    cost_center: orders
+    developers: orders
+    applications: [publisher, subscriber]
+    environments: [dev, tst, acc, prd]

@@ -1,6 +1,8 @@
-# Key Vault Secret (read)
+# Key Vault Secret (reference)
 
-Reads an existing Key Vault secret and returns its value and versionless ID.
+Returns the reference to an existing Key Vault secret (versionless ID and a ready-made
+`@Microsoft.KeyVault(SecretUri=...)` app setting value) without reading the value, so the secret never reaches the
+plan file or the state. The application reads it at runtime with its own identity and Key Vault Secrets User.
 
 ## Usage
 
@@ -33,7 +35,7 @@ module "key_vault_secret" {
 
 | Name | Type |
 | ---- | ---- |
-| [azurerm_key_vault_secret.secret](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/key_vault_secret) | data source |
+| [azurerm_key_vault.vault](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/key_vault) | data source |
 
 ## Inputs
 
@@ -46,6 +48,6 @@ module "key_vault_secret" {
 
 | Name | Description |
 | ---- | ----------- |
-| key\_vault\_secret\_value | The secret value. |
-| versionless\_id | Versionless ID of the secret, useful for Key Vault references in app settings. |
+| app\_setting\_reference | Ready-made app setting value: @Microsoft.KeyVault(SecretUri=<versionless id>). |
+| versionless\_id | Versionless ID of the secret, for @Microsoft.KeyVault(SecretUri=...) references in app settings or APIM named values. |
 <!-- END_TF_DOCS -->

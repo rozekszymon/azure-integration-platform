@@ -1,0 +1,11 @@
+shared:
+  owner: platform-team
+  cost_center: integration-platform
+  environments: [dev, prd]
+
+projects:
+  billing:
+    owner: billing-team
+    cost_center: billing
+    applications: [api]
+    environments: [prd]

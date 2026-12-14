@@ -34,6 +34,15 @@ ICONS = {
     'dns_resolver': AZ + 'networking/DNS_Private_Resolver.svg',
     'dns_zone': AZ + 'networking/DNS_Zones.svg',
     'private_endpoint': AZ + 'networking/Private_Endpoint.svg',
+    'event_grid': AZ + 'integration/Event_Grid_Topics.svg',
+    'apim': AZ + 'integration/API_Management_Services.svg',
+    'policy': AZ + 'management_governance/Policy.svg',
+    'tags': AZ + 'general/Tags.svg',
+    'file': AZ + 'general/File.svg',
+    'users': AZ + 'identity/Users.svg',
+    'roles': AZ + 'identity/Custom_Azure_AD_Roles.svg',
+    'enterprise_app': AZ + 'identity/Enterprise_Applications.svg',
+    'defender': AZ + 'security/Security_Center.svg',
     'terraform': 'data:image/svg+xml,' + TERRAFORM,
     'github': 'data:image/svg+xml,' + GITHUB,
 }
@@ -339,9 +348,153 @@ def role_assignment_by_pipelines():
     return d
 
 
+def pipeline_identities():
+    d = Diagram('pipeline-identities')
+    d.text(20, 10, 1220, 30, 'Pipeline identities: vending creates resource groups, deploy gets Contributor only on them',
+           size=16, bold=True)
+
+    # 1. projects file
+    d.box(20, 60, 230, 400, '1. Projects file', fill='#F9FAFB', stroke='#D1D5DB', align='left', valign='top', bold=True)
+    pf = d.icon('file', 111, 110, 'platform/projects.yaml<br>orders: publisher, subscriber<br>owner, cost center,<br>developers, environments', 48)
+    d.icon('github', 115, 300, 'New project = pull request<br>review + CODEOWNERS<br>merge to main', 40)
+
+    # 2. vending pipeline
+    d.box(290, 60, 270, 400, '2. Vending pipeline (main only)', fill='#F5F3FF', stroke='#A78BFA', align='left',
+          valign='top', bold=True)
+    vend = d.icon('devops', 330, 110, 'resource-groups.yml', 44)
+    vid = d.icon('app_registration', 330, 220, 'Vending identity', 44)
+    d.text(305, 300, 245, 150,
+           '<b>Can</b>: create resource groups, set locks,<br>assign <b>Contributor, Reader or<br>Terraform Plan Reader</b> only,<br>'
+           'only to listed identities and groups<br><br><b>Cannot</b>: delete a resource group,<br>'
+           'assign any other role, assign to itself', size=10)
+    d.edge(pf, vend, 'reads', exit=(1, 0.5), entry=(0, 0.5))
+    d.edge(vend, vid, '', exit=(0.5, 1), entry=(0.5, 0))
+
+    # 3. resource groups
+    rgs = d.box(600, 60, 300, 400, '3. Resource groups per project and env', fill='#F0FDF4', stroke='#86EFAC', align='left',
+          valign='top', bold=True)
+    rg1 = d.icon('resource_group', 625, 110, 'rg-orders-dev-weu', 40, right=True)
+    rg2 = d.icon('resource_group', 625, 170, 'rg-orders-publisher-dev-weu', 40, right=True)
+    rg3 = d.icon('resource_group', 625, 230, 'rg-orders-subscriber-dev-weu', 40, right=True)
+    d.icon('tags', 625, 300, 'tags: owner, cost_center,<br>project, managed_by', 32, right=True)
+    d.text(620, 350, 270, 100, '<b>Same names everywhere</b>: naming module<br>in Terraform and Bicep (parity check)<br>'
+           '<br>acc and prd: CanNotDelete lock', size=10)
+    d.edge(vid, rg2, 'creates', exit=(1, 0.5), entry=(0, 0.5), color='#7C3AED')
+
+    # 4. who gets what
+    acc = d.box(1000, 60, 270, 400, '4. Access on those groups only', fill='#FFF7ED', stroke='#FDBA74', align='left',
+          valign='top', bold=True)
+    dep = d.icon('app_registration', 1020, 110, '<b>Deploy identity</b><br>Contributor<br>(after approval)', 40, right=True)
+    pln = d.icon('app_registration', 1020, 210, '<b>Plan identity</b><br>Terraform Plan Reader<br>(every pull request)', 40, right=True)
+    dev = d.icon('group', 1020, 310, '<b>Developers</b><br>Contributor dev, tst<br>Reader acc, prd', 40, right=True)
+    d.text(1015, 400, 250, 50, 'Deploy pipeline cannot create<br>resource groups and has nothing<br>on the subscription.', size=10)
+    d.edge(rgs, acc, 'role<br>assignments', exit=(1, 0.5), entry=(0, 0.5), color='#EA580C')
+    return d
+
+
+def declared_connections():
+    d = Diagram('declared-connections')
+    d.text(20, 10, 1100, 30, 'Declared connections: each component says what it talks to, Terraform grants the exact data role',
+           size=16, bold=True)
+
+    code = d.box(20, 60, 300, 330, 'Code (function_app_stack)', fill='#F9FAFB', stroke='#D1D5DB', align='left', valign='top', bold=True)
+    d.text(35, 95, 275, 290,
+           '<font face="Courier New">connections = {<br>'
+           '&nbsp;&nbsp;orders_out = {<br>&nbsp;&nbsp;&nbsp;&nbsp;to&nbsp;&nbsp;&nbsp;= topic.id<br>'
+           '&nbsp;&nbsp;&nbsp;&nbsp;kind = "servicebus_topic"<br>&nbsp;&nbsp;&nbsp;&nbsp;can&nbsp;&nbsp;= "send"<br>&nbsp;&nbsp;}<br>'
+           '&nbsp;&nbsp;orders_in = {<br>&nbsp;&nbsp;&nbsp;&nbsp;kind = "servicebus_subscription"<br>'
+           '&nbsp;&nbsp;&nbsp;&nbsp;can&nbsp;&nbsp;= "receive"<br>&nbsp;&nbsp;}<br>'
+           '&nbsp;&nbsp;secrets = {<br>&nbsp;&nbsp;&nbsp;&nbsp;kind = "key_vault"<br>&nbsp;&nbsp;&nbsp;&nbsp;can&nbsp;&nbsp;= "read_secrets"<br>&nbsp;&nbsp;}<br>}</font>',
+           size=10)
+
+    cat = d.box(370, 150, 200, 140, '<b>Role catalogue</b><br>roles.json<br><br>kind + can = one role<br>'
+                'unknown pair = plan fails', fill='#F5F3FF', stroke='#A78BFA', size=11)
+    d.edge(code, cat, '', exit=(1, 0.5), entry=(0, 0.5))
+
+    fn = d.icon('function', 640, 196, 'Function App<br>managed identity', 48)
+    d.edge(cat, fn, 'grants', exit=(1, 0.5), entry=(0, 0.5), color='#7C3AED')
+
+    d.box(760, 60, 400, 330, 'Exactly one data role per target', fill='#F0FDF4', stroke='#86EFAC', align='left',
+          valign='top', bold=True)
+    t1 = d.icon('service_bus', 790, 100, 'Topic: Service Bus Data <b>Sender</b> only', 40, right=True)
+    t2 = d.icon('service_bus', 790, 170, 'Subscription: Data <b>Receiver</b> only', 40, right=True)
+    t3 = d.icon('key_vault', 790, 240, 'Vault: Key Vault Secrets <b>User</b> (read)', 40, right=True)
+    t4 = d.icon('event_grid', 790, 310, 'Event Grid topic: Data <b>Sender</b>', 40, right=True)
+    for t in (t1, t2, t3, t4):
+        d.edge(fn, t, '', exit=(1, 0.5), entry=(0, 0.5), color='#16A34A')
+    d.box(20, 410, 1140, 50, '<b>Never</b>: connection strings, SAS, access keys, namespace-wide roles, Owner/Contributor for apps. '
+          'Local auth and shared key are off by default.', fill='#FEF2F2', stroke='#FCA5A5', size=11)
+    return d
+
+
+def apim_oauth_app_roles():
+    d = Diagram('apim-oauth-app-roles')
+    d.text(20, 10, 1200, 30, 'API access with OAuth 2.0: app roles per API, token checked in API Management, no keys',
+           size=16, bold=True)
+
+    d.box(20, 60, 260, 380, '1. Callers (no secrets)', fill='#F9FAFB', stroke='#D1D5DB', align='left', valign='top', bold=True)
+    pub = d.icon('function', 215, 110, '<b>Publisher app</b><br>managed identity<br>role: Orders.Write', 44, left=True)
+    rep = d.icon('group', 215, 220, '<b>Reporting group</b><br>role: Orders.Read', 44, left=True)
+    other = d.icon('enterprise_app', 215, 330, '<b>Any other app</b><br>no role assigned', 44, left=True)
+
+    d.box(320, 60, 250, 380, '2. Microsoft Entra ID', fill='#EFF6FF', stroke='#93C5FD', align='left', valign='top', bold=True)
+    app = d.icon('app_registration', 421, 110, '<b>Orders API</b> app registration<br>app roles: Orders.Read,<br>Orders.Write', 48)
+    d.text(365, 250, 200, 180, '<b>Assignment required</b>: only principals<br>with a role get a token.<br><br>'
+           'Token for api://orders/.default<br>carries <b>roles</b> = only the roles<br>assigned to the caller.', size=10)
+    d.edge(pub, app, 'token request', exit=(1, 0.5), entry=(0, 0.3), color='#2563EB')
+    d.edge(other, app, 'refused', exit=(1, 0.5), entry=(0, 0.8), dashed=True, color='#DC2626')
+
+    d.box(610, 60, 330, 380, '3. API Management', fill='#F5F3FF', stroke='#A78BFA', align='left', valign='top', bold=True)
+    apim = d.icon('apim', 753, 105, 'Orders API', 44)
+    d.text(630, 170, 300, 260,
+           '<b>API policy</b>: validate-azure-ad-token<br>tenant, audience, client app (optional),<br>'
+           'roles any of Orders.Read / Orders.Write<br>no token or wrong audience: <b>401</b><br><br>'
+           '<b>Operation policy</b>: exact role<br>GET /orders needs Orders.Read<br>POST /orders needs Orders.Write<br>'
+           'missing role: <b>403</b><br><br>No subscription key, Authorization<br>header never logged', size=10)
+    d.edge(app, apim, 'Bearer token', exit=(1, 0.3), entry=(0, 0.5), color='#7C3AED')
+
+    d.box(980, 60, 240, 380, '4. Backend', fill='#F0FDF4', stroke='#86EFAC', align='left', valign='top', bold=True)
+    be = d.icon('function', 1075, 110, 'Orders backend<br>validates token + role', 48)
+    kv = d.icon('key_vault', 1075, 300, 'Third-party backend only:<br>secret as Key Vault<br>named value {{name}}', 40)
+    d.edge(apim, be, 'managed identity<br>token', exit=(1, 0.5), entry=(0, 0.5), color='#16A34A')
+    return d
+
+
+def security_guardrails():
+    d = Diagram('security-guardrails')
+    d.text(20, 10, 1200, 30, 'Security guardrails: four layers, each catches what the one before can miss', size=16, bold=True)
+    cols = [
+        ('1. Code', '#F9FAFB', '#D1D5DB', 'terraform', 'Module defaults<br>+ terraform test',
+         'Local auth and shared key off, no key outputs,<br>Key Vault deny + purge, declared connections,<br>'
+         'OAuth app roles. Tests assert the posture<br>and fail when a default slips.'),
+        ('2. Pull request (CI)', '#F5F3FF', '#A78BFA', 'github', 'security-scan.sh',
+         '<b>gitleaks</b>: no secrets in files or history<br><b>Checkov</b>: IaC + workflow checks,<br>'
+         'skips only with a written reason<br>Actions pinned to commit SHAs<br>Provider lock files (readonly init)'),
+        ('3. Pipeline', '#EFF6FF', '#93C5FD', 'devops', 'Plan: Terraform Plan Reader<br>Deploy: Contributor on its RGs',
+         'RBAC Administrator condition: only<br>catalogue roles, Group/ServicePrincipal,<br>never itself<br>'
+         'prd only from main, approvals,<br>CODEOWNERS on roles and pipelines'),
+        ('4. Azure', '#F0FDF4', '#86EFAC', 'policy', 'Azure Policy<br>(next release)',
+         'Service Bus / Event Grid local auth off,<br>Storage shared key off, Key Vault RBAC<br>'
+         '+ purge + firewall, App Insights Entra<br>ingestion, APIM min API version, TLS'),
+    ]
+    x = 20
+    prev = None
+    for title, fill, stroke, icon, label, body in cols:
+        d.box(x, 60, 280, 290, title, fill=fill, stroke=stroke, align='left', valign='top', bold=True)
+        ic = d.icon(icon, x + 116, 110, label, 48)
+        d.text(x + 15, 205, 255, 130, body, size=10)
+        if prev:
+            d.edge(prev, ic, '', exit=(1, 0.5), entry=(0, 0.5))
+        prev = ic
+        x += 310
+    return d
+
+
 if __name__ == '__main__':
     out = sys.argv[1]
     for d in (pipelines_flow(), integration_platform(), identity_setup(), network_service_endpoints(),
-              network_private_endpoints(), role_assignment_by_pipelines()):
+              network_private_endpoints(), role_assignment_by_pipelines(), pipeline_identities(),
+              declared_connections(), apim_oauth_app_roles(),
+              security_guardrails()):
         open(f'{out}/{d.name}.drawio', 'w').write(d.xml())
         print(d.name)

@@ -43,7 +43,7 @@ The modules stay inside the same limits, and fail at `terraform plan` instead of
 
 | | In the modules |
 | --- | --- |
-| Roles | Every role comes from the [role catalogue](../../terraform/modules/basic/role_catalogue). Roles a caller chooses ([`iam`](../../terraform/modules/basic/iam), `extra_storage_roles`, `service_bus.namespace_roles`) are checked by a precondition at plan time; the fixed ones by [`scripts/check-role-catalogue.sh`](../../scripts/check-role-catalogue.sh) in CI. |
+| Roles | Every role comes from the [role catalogue](../../terraform/modules/basic/role_catalogue). Roles a caller chooses ([`iam`](../../terraform/modules/basic/iam), `extra_storage_roles`, declared [`connections`](../../terraform/modules/basic/connections)) are checked by a precondition at plan time; the fixed ones by [`scripts/check-role-catalogue.sh`](../../scripts/check-role-catalogue.sh) in CI. |
 | Principal types | Every assignment sets `principal_type`: `ServicePrincipal` for managed identities and the deployer, `Group` for people (`secret_principal_type` in the Key Vault module). `User` is refused. |
 | Scope | One resource per assignment: the topic for *Data Sender*, the subscription for *Data Receiver*, the app's own storage account and vault. Namespace-wide roles only when a caller asks for them. |
 | Key Vault | The [Azure RBAC permission model](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide) (Azure's default for new vaults) is the default in the `key_vault` module and always on in the composite modules. Access policies cannot be limited by the condition. |
@@ -73,12 +73,12 @@ The modules stay inside the same limits, and fail at `terraform plan` instead of
 | Access for people outside a group | 🟢 Low | `User` is not an allowed principal type: people get access through groups, which are reviewed in Entra ID. |
 | Misuse of keys or certificates | 🟢 Low | No catalogue role allows a Key Vault key or certificate operation; *Secrets Officer* covers secrets only. |
 | Crossing environments | 🟢 Low | One identity per environment; with a subscription per environment it cannot touch another one. |
-| Blast radius | 🟡 Limited | One environment: *Contributor* on its subscription, plus the 8 data roles for groups and service principals. |
+| Blast radius | 🟡 Limited | One environment: *Contributor* on its resource groups (on the subscription only without the vending pipeline), plus the 8 data roles for groups and service principals. |
 
-Further hardening, when an environment needs it: give `plan` its own identity with *Reader* (the
-`<env>-plan` GitHub Environment already takes its own `AZURE_CLIENT_ID`), and scope *Contributor* to
-pre-created resource groups instead of the subscription. The plan identity still writes the plan file next to the
-state (`plans/` in the state container), so it keeps *Storage Blob Data Contributor* on that container.
+Done since: `plan` has its own identity with the custom *Terraform Plan Reader* role, and *Contributor* sits on
+pre-created resource groups only (the vending pipeline makes them). See [pipeline identities](pipeline-identities.md).
+The plan identity still writes the plan file next to the state (`plans/` in the state container), so it keeps
+*Storage Blob Data Contributor* on that container.
 
 ## Appendix: role catalogue
 
@@ -86,12 +86,25 @@ state (`plans/` in the state container), so it keeps *Storage Blob Data Contribu
 | --- | --- |
 | Azure Service Bus Data Receiver | an application reads its own Service Bus subscription |
 | Azure Service Bus Data Sender | an application sends to one topic |
+| EventGrid Data Sender | an application publishes events to one Event Grid topic |
 | Key Vault Secrets Officer | the deployer and the team group write secrets in a vault |
 | Key Vault Secrets User | an application reads secrets from its vault |
 | Monitoring Metrics Publisher | the workload identity sends metrics |
+| Storage Blob Data Contributor | an application reads and writes blobs in one container |
 | Storage Blob Data Owner | the Functions host on its own storage account ([required by the host](https://learn.microsoft.com/en-us/azure/azure-functions/manage-connections?pivots=functions-auth-identity#grant-permissions-to-an-identity)) |
 | Storage Queue Data Contributor | the Functions host on its own storage account |
+| Storage Queue Data Message Sender | an application or an Event Grid topic puts messages on one queue |
 | Storage Table Data Contributor | the Functions host (diagnostic events) and an application's own tables |
+
+## Declared connections
+
+![Declared connections: exact data roles](../diagrams/declared-connections.png)
+
+Most role assignments say the same thing: this identity may do that with this resource. The
+[connections module](../../terraform/modules/basic/connections) takes exactly that (`from`, `to`, `kind`, `can`) and
+looks the roles up in the catalogue (`connections` in `roles.json`). Adding a component to a platform then means
+declaring its connections; the roles come with them, and with key access switched off on the target there is no
+other way in. See [security first](security-first.md).
 
 ## Microsoft documentation
 

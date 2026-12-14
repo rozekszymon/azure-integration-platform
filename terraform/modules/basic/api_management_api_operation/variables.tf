@@ -70,3 +70,13 @@ variable "template_parameters" {
   }))
   default = []
 }
+variable "required_roles" {
+  type        = list(string)
+  description = "The caller must hold at least one listed app role, e.g. Orders.Write for POST."
+  nullable    = false
+
+  validation {
+    condition     = length(var.required_roles) > 0 && alltrue([for role in var.required_roles : can(regex("^[A-Za-z][A-Za-z0-9]*[.][A-Za-z][A-Za-z0-9.]*$", role))])
+    error_message = "Provide at least one app role in Resource.Permission format."
+  }
+}

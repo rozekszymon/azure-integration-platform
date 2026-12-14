@@ -31,7 +31,33 @@ variable "publisher_email" {
 
 variable "allowed_tenants" {
   type        = list(string)
-  description = "List of allowed AAD tenants."
+  description = "Tenants allowed to sign in to the developer portal (only with developer_portal_sign_in)."
+  default     = []
+}
+
+variable "developer_portal_sign_in" {
+  type        = bool
+  description = "Entra ID sign-in for the developer portal. false (default) creates no app registration and no secret. Not needed for OAuth 2.0 API access."
+  default     = false
+}
+
+variable "developer_portal_client_secret" {
+  type        = string
+  description = "Client secret for developer portal sign-in. API Management only accepts a secret here and keeps it in the state: create a short-lived one on the generated app registration and rotate it."
+  default     = null
+  sensitive   = true
+}
+
+variable "min_api_version" {
+  type        = string
+  description = "Lowest management API version accepted by the service. Older versions return secrets in plain reads."
+  default     = "2021-08-01"
+}
+
+variable "public_network_access_enabled" {
+  type        = bool
+  description = "Public network access to the gateway. Must be true when the service is created; turn it off once a private endpoint is in place."
+  default     = true
 }
 
 variable "owners" {
@@ -62,8 +88,8 @@ variable "api_management_logger_settings" {
   type = object({
     name                    = string,
     application_insights_id = string,
-    connection_string       = optional(string),
-    instrumentation_key     = optional(string)
+    connection_string       = string,
+    identity_client_id      = optional(string, "SystemAssigned")
   })
   description = "Api Management Logger Settings, specifies to what application insights to forward the Log data, if null the resource will not be created "
   default     = null
@@ -88,7 +114,7 @@ variable "diagnostic_settings" {
     sampling_percentage          = 5.0,
     always_log_errors            = true,
     log_client_ip                = true,
-    verbosity                    = "verbose", # possible values: verbose, information, error
+    verbosity                    = "information", # possible values: verbose, information, error
     http_correlation_protocol    = "W3C",
     headers_to_log_request       = ["content-type", "accept", "origin"],
     headers_to_log_response      = ["content-type", "content-length", "origin"],

@@ -40,7 +40,6 @@ locals {
     { for name in var.service_bus.sender_topics : name => "${var.service_bus.namespace_id}/topics/${name}" },
     var.service_bus.sender_topic_ids,
   )
-  service_bus_namespace_roles = var.service_bus == null ? toset([]) : toset(var.service_bus.namespace_roles)
 
   app_settings = merge(
     {
@@ -172,7 +171,7 @@ module "key_vault" {
   enable_rbac                            = true
   purge_protection_enabled               = var.dedicated_key_vault.purge_protection_enabled
   soft_delete_retention_days             = var.dedicated_key_vault.soft_delete_retention_days
-  add_current_principal_as_administrator = true
+  add_current_principal_as_administrator = length(var.key_vault_secret_names) > 0
   secret_administrators                  = var.dedicated_key_vault.secret_officers
   public_network_access_enabled          = var.dedicated_key_vault.public_network_access_enabled
   network_acls                           = var.dedicated_key_vault.network_acls
@@ -228,13 +227,15 @@ resource "azurerm_role_assignment" "key_vault_secrets_user" {
   skip_service_principal_aad_check = true
 }
 
-// Keys are the secret names only, so secret values never show up in the plan.
+// Write-only values (Terraform >= 1.11): the secret reaches Key Vault, never the plan file or the state.
 resource "azurerm_key_vault_secret" "secret" {
-  for_each = nonsensitive(toset(keys(var.key_vault_secrets)))
+  for_each = toset(var.key_vault_secret_names)
 
-  name         = each.value
-  value        = var.key_vault_secrets[each.value]
-  key_vault_id = local.key_vault_id
+  name             = each.value
+  value_wo         = var.key_vault_secret_values[each.value]
+  value_wo_version = var.key_vault_secrets_version
+  key_vault_id     = local.key_vault_id
+  content_type     = "text/plain"
 
   // The dedicated vault grants the deployer "Key Vault Secrets Officer" first.
   depends_on = [module.key_vault]
@@ -275,21 +276,11 @@ resource "azurerm_role_assignment" "service_bus_sender" {
   principal_id                     = module.function_app.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
-}
-
-resource "azurerm_role_assignment" "service_bus_namespace" {
-  for_each = local.service_bus_namespace_roles
-
-  scope                            = var.service_bus.namespace_id
-  role_definition_name             = each.value
-  principal_id                     = module.function_app.principal_id
-  principal_type                   = "ServicePrincipal"
-  skip_service_principal_aad_check = true
 
   lifecycle {
     precondition {
-      condition     = contains(module.role_catalogue.role_names, each.value)
-      error_message = "Role ${each.value} is not in the role catalogue (terraform/modules/basic/role_catalogue/roles.json)."
+      condition     = can(regex(module.role_catalogue.service_bus_scope_patterns.servicebus_topic, each.value))
+      error_message = "Data Sender requires a full Service Bus topic ID."
     }
   }
 }
@@ -310,6 +301,16 @@ resource "azurerm_role_assignment" "storage" {
       condition     = contains(module.role_catalogue.role_names, each.value)
       error_message = "Role ${each.value} is not in the role catalogue (terraform/modules/basic/role_catalogue/roles.json)."
     }
+  }
+}
+
+// MARK: declared connections
+
+module "connections" {
+  source = "../../basic/connections"
+
+  connections = {
+    for name, connection in var.connections : name => merge(connection, { from = module.function_app.principal_id })
   }
 }
 

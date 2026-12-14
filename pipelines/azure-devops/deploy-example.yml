@@ -2,7 +2,7 @@
 # deploys terraform/examples/integration_platform and the sample function apps to one environment.
 # Manual only. Needs, per environment <env>: ARM service connection sc-azure-iac-<env> (workload identity
 # federation), Environment integration-platform-<env> with an approval check, and variable group
-# integration-platform-<env> (TFSTATE_* + secret TF_VAR_external_api_client_secret). See pipelines/README.md.
+# integration-platform-<env> (TFSTATE_*; no secrets: every connection uses a managed identity). See pipelines/README.md.
 trigger: none
 pr: none
 
@@ -22,6 +22,14 @@ parameters:
     type: string
     default: public
     values: [public, service_endpoints, private_endpoints]
+  - name: CreateResourceGroups
+    displayName: Create the resource groups here (only without the resource group vending pipeline, needs Contributor on the subscription)
+    type: boolean
+    default: false
+  - name: SeparatePlanIdentity
+    displayName: Plan with the Reader-only service connection sc-azure-iac-<env>-plan
+    type: boolean
+    default: true
 
 stages:
   - stage: Build
@@ -56,16 +64,22 @@ stages:
       DeployApplication: ${{ parameters.DeployApplication }}
       TfVars:
         network_mode: ${{ parameters.NetworkMode }}
+        create_resource_groups: ${{ parameters.CreateResourceGroups }} # stages.yml writes booleans in lowercase
       # Behind a firewall the agent IP is allowed around apply (and on the SCM sites around the code deploy).
       OpenDataPlaneFirewalls: ${{ ne(parameters.NetworkMode, 'public') }}
       WorkingDirectory: terraform/examples/integration_platform
       StateKeyPrefix: integration_platform- # same state blob as the GitHub workflow, so both pipelines manage one deployment
       VariableGroupName: integration-platform
-      TfVarSecrets:
-        - external_api_client_secret
+      ApplicationOutputs:
+        - publisher_function_app_name
+        - publisher_resource_group_name
+        - subscriber_function_app_name
+        - subscriber_resource_group_name
       DeployApplicationTemplate: /pipelines/azure-devops/examples/integration-platform/application.yml
       Stages:
         - stage: ${{ parameters.Environment }}
           environment: integration-platform-${{ parameters.Environment }}
           serviceConnection: sc-azure-iac-${{ parameters.Environment }}
+          ${{ if eq(parameters.SeparatePlanIdentity, true) }}:
+            planServiceConnection: sc-azure-iac-${{ parameters.Environment }}-plan
           dependsOn: Build
