@@ -79,7 +79,7 @@ src/             sample .NET 10 publisher and subscriber Function Apps
 tools/           load test for the message flow
 scripts/         validate.sh, docs.sh, security-scan.sh, setup/ (one-time identity and role setup), diagrams/
 skills/          Claude Code skills for these conventions
-docs/            security/, setup/, testing/ (live tests with screenshots), lessons/, standards/, diagrams/
+docs/            index in docs/README.md: security/, setup/, testing/ (live tests + security evidence), lessons/, standards/, diagrams/
 ```
 
 Start with a **composite** module when you want a working stack quickly; use **basic** modules when you
@@ -190,7 +190,7 @@ Every change that deploys is planned, approved, applied and destroyed on a real 
 GitHub Actions and Azure DevOps pipelines, on top of the mocked `terraform test` in CI.
 The full list with what each run verified: [docs/testing/live-tests.md](docs/testing/live-tests.md).
 
-**Latest live run: 2026-12-14, Azure DevOps, `dev`, security first** ([screenshots](docs/testing/live-tests.md#2026-12-14-security-first))
+**Latest live run: 2026-12-14, Azure DevOps, `dev`, security first** ([every check with a screenshot](docs/testing/security-evidence.md))
 
 No keys:
 
@@ -213,8 +213,8 @@ OAuth 2.0 for APIs:
 
 | | |
 | --- | --- |
-| ![Service Bus local authentication disabled](docs/testing/images/2026-12-14/01-servicebus-local-auth-off.png) | ![Deploy identity: Contributor on its groups only](docs/testing/images/2026-12-14/09-deploy-identity-scope.png) |
-| ![A SAS token is refused with 401](docs/testing/images/2026-12-14/06-sas-token-401.png) | ![Orders.Read: GET 200, POST 403](docs/testing/images/2026-12-14/14-apim-read-200-write-403.png) |
+| ![Service Bus local authentication disabled](docs/testing/evidence/01-servicebus-local-auth-disabled.png) | ![Deploy identity: Contributor on its groups only](docs/testing/evidence/10-vended-group-roles.png) |
+| ![A SAS token is refused with 401](docs/testing/evidence/30-servicebus-sas-key-refused.png) | ![Orders.Read: GET 200, POST 403](docs/testing/evidence/35-apim-oauth-app-roles.png) |
 
 **Live run 2026-12-10, Azure DevOps, `dev`, `network_mode` `public` and `private_endpoints`**
 

@@ -51,7 +51,7 @@ CI and pipeline layers that stop regressions (Azure Policy follows in the next r
 
 ## Tested live and known limits
 
-Tested on a real subscription on 2026-12-14 (Azure DevOps, `dev`): see [live tests](../testing/live-tests.md#2026-12-14-security-first).
+Tested on a real subscription on 2026-12-14 (Azure DevOps, `dev`): every check with a screenshot in [security evidence](../testing/security-evidence.md).
 What is known and still open:
 
 - The load test calls the publisher with a function key. Next: Easy Auth or API Management with a bearer token, so

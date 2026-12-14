@@ -38,7 +38,7 @@ Breaking. Upgrade steps: [docs/upgrading.md](docs/upgrading.md). Rules and chang
 - Skills: both module skills start with a *Security first* section.
 - Diagrams: pipeline identities, declared connections, API OAuth app roles, guardrails (draw.io + PNG).
 - Tested live in Azure DevOps on `dev` (2026-12-14), with screenshots in
-  [docs/testing/live-tests.md](docs/testing/live-tests.md#2026-12-14-security-first): 100 of 100 orders keyless, SAS
+  [docs/testing/security-evidence.md](docs/testing/security-evidence.md): 100 of 100 orders keyless, SAS
   refused with 401, shared key refused, exact Sender/Receiver roles; vending created 4 groups and 12 assignments, the
   example deployed with Contributor on the groups only, 120 orders, `rbac-condition-check` 7/7, plan with *Terraform
   Plan Reader*; API Management 401 without or with a wrong token, `Orders.Read` GET 200 and POST 403.

@@ -19,39 +19,7 @@ What each test taught us is written as rules in [docs/lessons](../lessons/README
 
 ## 2026-12-14: security first
 
-Three blocks on `dev` in Azure DevOps, each deployed, checked from the outside and destroyed on the same day. IDs and
-tenant details are redacted in the screenshots.
-
-### Block 1: no keys anywhere
-
-| | |
-| --- | --- |
-| ![Service Bus: local authentication disabled](images/2026-12-14/01-servicebus-local-auth-off.png) | ![Topic access: publisher has Data Sender only](images/2026-12-14/02-topic-data-sender-only.png) |
-| Service Bus namespace, local authentication disabled: SAS keys do not work. | The publisher's identity holds *Azure Service Bus Data Sender* on its topic and nothing else. |
-| ![Subscription access: subscriber has Data Receiver only](images/2026-12-14/03-subscription-data-receiver-only.png) | ![Storage: shared key access disabled](images/2026-12-14/04-storage-shared-key-off.png) |
-| The subscriber's identity holds *Azure Service Bus Data Receiver* on its own subscription only. | Storage accounts refuse shared keys; the Functions hosts reach them with their managed identity. |
-| ![Key Vault: RBAC and firewall Deny](images/2026-12-14/05-key-vault-rbac-deny.png) | ![A SAS token is refused with 401](images/2026-12-14/06-sas-token-401.png) |
-| Key Vault in RBAC mode, public network access Deny by default. | Sending with a SAS token: 401, and the refusal shows up in Log Analytics. |
-| ![Load test: 100 of 100 orders](images/2026-12-14/07-loadtest-100-orders.png) | |
-| 100 orders through the topic, every one received, 0 dead letters. | |
-
-### Block 2: resource group vending and least-privilege pipelines
-
-| | |
-| --- | --- |
-| ![Vended resource groups with tags](images/2026-12-14/08-vended-resource-groups.png) | ![Deploy identity: Contributor on its groups only](images/2026-12-14/09-deploy-identity-scope.png) |
-| `resource-groups.yml` created the groups from `platform/projects.yaml`, with owner, cost center and project tags. | The deploy identity has *Contributor* and the conditioned *RBAC Administrator* on those groups, nothing on the subscription. |
-| ![Plan with Terraform Plan Reader](images/2026-12-14/10-plan-terraform-plan-reader.png) | ![rbac-condition-check 7 of 7](images/2026-12-14/11-rbac-condition-check.png) |
-| The plan stage runs as *Terraform Plan Reader* and refreshes every resource. | Azure refuses every role assignment outside the catalogue, to a user, or to the identity itself. |
-
-### Block 3: API Management with OAuth 2.0 app roles
-
-| | |
-| --- | --- |
-| ![App registration: assignment required](images/2026-12-14/12-app-roles-assignment-required.png) | ![401 without a valid token](images/2026-12-14/13-apim-401.png) |
-| The API's app registration with `Orders.Read` and `Orders.Write`; assignment required, so an unassigned client gets no token. | No token, a token for another audience or a malformed token: 401 from API Management. |
-| ![Orders.Read: GET 200, POST 403](images/2026-12-14/14-apim-read-200-write-403.png) | |
-| A caller with `Orders.Read` only: `GET /orders` 200, `POST /orders` 403. | |
+Every check of the three blocks, with a screenshot each (IDs blurred): [security-evidence.md](security-evidence.md).
 
 ## How a live test runs
 
