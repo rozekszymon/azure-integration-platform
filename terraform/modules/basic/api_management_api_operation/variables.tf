@@ -70,3 +70,7 @@ variable "template_parameters" {
   }))
   default = []
 }
+variable "required_roles" {
+  type        = list(string)
+  description = "App roles (any of) the caller's token must hold for this operation, e.g. [\"Orders.Write\"] for POST. Checked on the token that the API policy validated (context.Variables[\"jwt\"]); a missing role returns 403. An empty list accepts any role of the API: set it on purpose."
+}

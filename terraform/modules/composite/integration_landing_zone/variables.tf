@@ -79,14 +79,14 @@ variable "log_daily_quota_gb" {
 
 variable "key_vault_purge_protection_enabled" {
   type        = bool
-  description = "Enable purge protection on the Key Vault. Cannot be turned off again."
-  default     = false
+  description = "Enable purge protection on the Key Vault. On by default; turn it off only for test environments that are destroyed and recreated. Cannot be turned off again."
+  default     = true
 }
 
 variable "key_vault_soft_delete_retention_days" {
   type        = number
-  description = "Soft delete retention of the Key Vault (7-90)."
-  default     = 7
+  description = "Soft delete retention of the Key Vault (7-90), set once at creation."
+  default     = 90
 }
 
 variable "key_vault_public_network_access_enabled" {
@@ -102,14 +102,20 @@ variable "key_vault_network_acls" {
     ip_rules                   = optional(list(string), [])
     virtual_network_subnet_ids = optional(list(string), [])
   })
-  description = "Optional Key Vault firewall."
+  description = "Key Vault firewall. Null denies everything except trusted Azure services; add subnets or IPs to let them in."
   default     = null
 }
 
 variable "key_vault_administrators" {
   type        = list(string)
-  description = "Object IDs (users or groups) that get \"Key Vault Secrets Officer\". The identity running Terraform is always added."
+  description = "Object IDs of groups (never single users) that get \"Key Vault Secrets Officer\"."
   default     = []
+}
+
+variable "deployer_writes_secrets" {
+  type        = bool
+  description = "Give the identity running Terraform Key Vault Secrets Officer on the shared vault. Only when this Terraform writes secrets there; off by default."
+  default     = false
 }
 
 variable "service_bus_sku" {
@@ -120,8 +126,8 @@ variable "service_bus_sku" {
 
 variable "service_bus_local_auth_enabled" {
   type        = bool
-  description = "Allow SAS connection strings on Service Bus. Set to false to force managed identity."
-  default     = true
+  description = "Allow SAS connection strings on Service Bus. Off by default: applications connect with managed identity and the exact data role on their topic or subscription."
+  default     = false
 }
 
 variable "service_bus_queues" {
@@ -176,8 +182,8 @@ variable "service_bus_topics" {
 
 variable "create_workload_identity" {
   type        = bool
-  description = "Create a shared user-assigned identity with Key Vault Secrets User, Service Bus Data Sender/Receiver and Monitoring Metrics Publisher."
-  default     = true
+  description = "Create a shared user-assigned identity for workloads that cannot use their own. It gets no data roles here: declare what it talks to with the connections module (the workload_identity output's principal_id), so it never holds Sender and Receiver on the whole namespace. Prefer one system-assigned identity per application."
+  default     = false
 }
 
 variable "service_bus_public_network_access_enabled" {

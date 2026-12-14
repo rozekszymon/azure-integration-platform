@@ -15,20 +15,20 @@ variable "name" {
 
 variable "soft_delete_retention_days" {
   type        = number
-  description = "The number of days items should be retained after soft delete."
-  default     = 7
+  description = "Days a deleted vault or secret can be recovered (7-90). Set once at creation. Lower it only for short-lived test environments."
+  default     = 90
 }
 
 variable "purge_protection_enabled" {
   type        = bool
-  description = "Enables purge protection for key vault. Cannot be undone!"
-  default     = false
+  description = "Purge protection: nobody, not even the pipeline, can permanently delete the vault or its secrets before the retention ends. On by default; turn it off only for test environments that are destroyed and recreated with the same names. Cannot be turned off once on."
+  default     = true
 }
 
 variable "enabled_for_template_deployment" {
   type        = bool
-  description = "Specifies whether Azure Resource Manager is permitted to retrieve secrets from the key vault."
-  default     = true
+  description = "Let Azure Resource Manager read secrets during template deployments. Off by default: nothing in these modules deploys ARM templates that read secrets."
+  default     = false
 }
 
 variable "sku" {
@@ -63,18 +63,18 @@ variable "log_analytics_workspace_id" {
 
 variable "add_current_principal_as_administrator" {
   type        = bool
-  description = "Add the identity running Terraform as a secret administrator."
-  default     = true
+  description = "Give the identity running Terraform Key Vault Secrets Officer. Only when this Terraform writes secrets into the vault; off by default."
+  default     = false
 }
 
 variable "current_principal_type" {
   type        = string
-  description = "Principal type of the identity running Terraform, for its Secrets Officer assignment (RBAC). The pipelines sign in as a ServicePrincipal."
+  description = "Principal type of the identity running Terraform, for its Secrets Officer assignment (RBAC). The pipelines sign in as a ServicePrincipal. For a local run, sign in as a member of a group and give the group the role through secret_administrators instead."
   default     = "ServicePrincipal"
 
   validation {
-    condition     = contains(["Group", "ServicePrincipal", "User"], var.current_principal_type)
-    error_message = "current_principal_type must be Group, ServicePrincipal or User."
+    condition     = contains(["Group", "ServicePrincipal"], var.current_principal_type)
+    error_message = "current_principal_type must be Group or ServicePrincipal: roles go to groups and workload identities, never to single users (role catalogue)."
   }
 }
 
@@ -91,7 +91,7 @@ variable "secret_principal_type" {
 }
 variable "public_network_access_enabled" {
   type        = bool
-  description = "Whether public network access is allowed for this Key Vault."
+  description = "Whether the vault has a public endpoint at all. With true, set network_acls (default_action Deny) so only listed subnets and IPs get in."
   default     = true
 }
 
@@ -102,7 +102,7 @@ variable "network_acls" {
     ip_rules                   = optional(list(string), [])
     virtual_network_subnet_ids = optional(list(string), [])
   })
-  description = "Optional network ACLs for the Key Vault. Leave null to keep the firewall open."
+  description = "Key Vault firewall. Null means deny all except trusted Azure services; add subnets (service endpoints) or IPs (for the time of a run) to let them in."
   default     = null
 }
 

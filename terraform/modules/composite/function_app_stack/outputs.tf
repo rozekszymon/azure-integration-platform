@@ -78,3 +78,12 @@ output "private_endpoint_ip_addresses" {
   description = "Endpoint key (sites, blob, queue, table, key_vault) => private IP address."
   value       = { for key, endpoint in module.private_endpoint : key => endpoint.private_ip_address }
 }
+
+output "security" {
+  description = "Security settings as deployed, for tests and reviews: the dedicated Key Vault (null without one), Shared Key on the app's storage, and the roles of every declared connection."
+  value = {
+    key_vault                         = var.dedicated_key_vault == null ? null : module.key_vault[0].security
+    storage_shared_access_key_enabled = local.storage_shared_access_key_enabled
+    connection_roles                  = module.connections.roles
+  }
+}

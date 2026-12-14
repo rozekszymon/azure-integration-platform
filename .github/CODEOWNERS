@@ -1,0 +1,7 @@
+# Changes that grant access or create resource groups need the owner's review.
+/platform/                                        @rozekszymon
+/terraform/platform/                              @rozekszymon
+/terraform/modules/basic/role_catalogue/roles.json @rozekszymon
+/scripts/setup/                                   @rozekszymon
+/pipelines/                                       @rozekszymon
+/.github/workflows/                               @rozekszymon

@@ -10,6 +10,7 @@ locals {
 
 module "resource_group" {
   source = "../../basic/resource_group"
+  count  = var.create_resource_group ? 1 : 0
 
   name         = var.resource_group_name
   location     = var.location
@@ -17,12 +18,17 @@ module "resource_group" {
   tags         = var.tags
 }
 
+moved {
+  from = module.resource_group
+  to   = module.resource_group[0]
+}
+
 module "service_plan" {
   source = "../../basic/service_plan"
 
   name                     = var.service_plan_name
   location                 = var.location
-  resource_group_name      = module.resource_group.name
+  resource_group_name      = var.create_resource_group ? module.resource_group[0].name : var.resource_group_name
   os_type                  = var.os_type
   sku_name                 = local.sku_name
   zone_balancing_enabled   = local.zone_balanced

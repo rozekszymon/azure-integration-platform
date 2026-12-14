@@ -145,7 +145,7 @@ subscription, its own Key Vault and storage), but the pipeline identity is never
 [Constrain roles and principal types](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types)
 condition:
 
-- it can add and remove only the 8 data roles of the [role catalogue](terraform/modules/basic/role_catalogue/roles.json),
+- it can add and remove only the data roles of the [role catalogue](terraform/modules/basic/role_catalogue/roles.json),
 - only for `Group` and `ServicePrincipal`, never a single `User`,
 - Azure itself refuses anything else, and the modules check the same catalogue at `terraform plan`,
 - Key Vault uses the RBAC permission model, and `prd` deploys only from `main`.
@@ -157,25 +157,69 @@ The condition is built from the catalogue by
 (PowerShell: [`delegate-role-assignments.ps1`](scripts/setup/delegate-role-assignments.ps1)). Roles, risks and Microsoft references:
 [docs/security/role-assignments.md](docs/security/role-assignments.md).
 
+## Security first
+
+No keys anywhere. Service Bus local auth and Storage Shared Key are off by default, no module outputs a key or
+connection string, and the few secrets left are written with write-only arguments, so they never reach the state.
+A component declares what it talks to (`from`, `to`, `kind`, `can`), and the [`connections`](terraform/modules/basic/connections)
+module gives it exactly one data role on the narrowest resource: Data Sender on the topic it sends to, Data Receiver
+on its own subscription. Key Vaults deny by default and keep purge protection outside test environments. The tests
+fail when any of this slips. Rules and changed defaults: [docs/security/security-first.md](docs/security/security-first.md),
+upgrade notes: [MIGRATION.md](MIGRATION.md).
+
+![Declared connections](docs/diagrams/declared-connections.png)
+
+Pipelines get the least too. A separate vending pipeline reads [`platform/projects.yaml`](platform/projects.yaml),
+creates the resource groups with the shared naming module (identical in Terraform and Bicep) and gives the deploy
+identity Contributor on those groups only, the plan identity the custom *Terraform Plan Reader* (Reader plus reading
+Function App settings, which `terraform plan` refreshes) and the developers their group role. The deploy pipeline
+cannot create resource groups and has nothing on the subscription:
+[docs/security/pipeline-identities.md](docs/security/pipeline-identities.md).
+
+![Pipeline identities](docs/diagrams/pipeline-identities.png)
+
+APIs follow OAuth 2.0: each API gets an app registration with app roles (`Orders.Read`, `Orders.Write`), only
+callers with a role get a token, API Management validates it and every operation requires its exact role. No
+subscription keys, no client secrets: [`api_management_api`](terraform/modules/basic/api_management_api).
+
+![API access with OAuth 2.0](docs/diagrams/apim-oauth-app-roles.png)
+
+Guardrails stop regressions: gitleaks and Checkov on every pull request, actions pinned to commit SHAs, provider
+lock files, and built-in Azure Policy (Audit, then Deny): [docs/security/guardrails.md](docs/security/guardrails.md).
+
 ## Tested on real Azure
 
 Every change that deploys is planned, approved, applied and destroyed on a real subscription through the same
 GitHub Actions and Azure DevOps pipelines, on top of the mocked `terraform test` in CI.
 The full list with what each run verified: [docs/testing/live-tests.md](docs/testing/live-tests.md).
 
-**Latest live run: 2026-12-10, Azure DevOps, `dev`, `network_mode` `public` and `private_endpoints`**
+**Latest live run: 2026-12-14, Azure DevOps, `dev`: security first, proven by trying to break it**
 
-- ✅ Plan → approval → apply of the reviewed plan → app deploy → `terraform destroy`, from a feature branch
-- ✅ The plan file stays next to the state and is deleted after apply, also after a failed one; never a pipeline artifact
-- ✅ Both Function App hosts reach their storage with the managed identity, Shared Key off
-- ✅ 200 orders published to the topic and drained by the subscriber, 0 dead letters
-- ✅ `private_endpoints`: Service Bus Premium, Key Vault and storage behind private endpoints with private DNS
-- ✅ `private_endpoints`: both apps and their SCM (Kudu) sites answer 403 from the internet
-- ✅ Code deployed through a temporary SCM rule for the agent, 0 firewall and access rules left afterwards
-- ✅ `terraform destroy` removed all 87 resources, nothing left behind
+| Rule | Tried | Azure said |
+| --- | --- | --- |
+| No Service Bus keys | send with the namespace SAS key | ✅ HTTP 401 |
+| No storage keys | list containers with the account key | ✅ `KeyBasedAuthenticationNotPermitted` |
+| Key Vaults closed | read the vault settings | ✅ RBAC only, network Deny |
+| Exact data roles | list every role of both app identities | ✅ Data Sender on its topic, Data Receiver on its subscription, nothing on the subscription |
+| It still works | 100 orders end to end | ✅ 100 of 100, 0 dead letters, p95 1.57 s |
+| Deploy has nothing on the subscription | full example into vended resource groups | ✅ 37 resources, apps deployed, 120 orders, 0 dead letters |
+| Deploy cannot widen its rights | `rbac-condition-check` on a vended group | ✅ 7 of 7 (5 refused, 2 allowed) |
+| Plan only reads | plan with Reader, then with *Terraform Plan Reader* | ✅ Reader: 403. Terraform Plan Reader: 37 refreshed, no changes |
+| No pipeline secrets | app registrations of the pipeline identities | ✅ 0 secrets, federated credential only |
+| API needs a valid token | no token, wrong audience, garbage token | ✅ 401 |
+| API checks the role per operation | token with only `Orders.Read` | ✅ GET 200, POST 403 |
+
+Every row with its screenshot (IDs blurred): [docs/testing/security-evidence.md](docs/testing/security-evidence.md).
+
+| | |
+| --- | --- |
+| ![SAS key refused](docs/testing/evidence/30-servicebus-sas-key-refused.png) | ![Account key refused](docs/testing/evidence/31-storage-shared-key-refused.png) |
+| ![Roles on a vended resource group](docs/testing/evidence/10-vended-group-roles.png) | ![Terraform Plan Reader](docs/testing/evidence/11-terraform-plan-reader-role.png) |
+| ![rbac-condition-check 7 of 7](docs/testing/evidence/34-rbac-condition-check-7-of-7.png) | ![API with app roles](docs/testing/evidence/35-apim-oauth-app-roles.png) |
 
 **Earlier live runs**
 
+- ✅ 2026-12-10, Azure DevOps: `public` and `private_endpoints`, plan next to the state, 200 orders, 87 resources destroyed
 - ✅ 2026-12-09, Azure DevOps: the pipeline identity can assign only the 8 catalogue roles, only to groups and service principals
 - ✅ 2026-12-08, GitHub Actions and Azure DevOps: `service_endpoints` and `private_endpoints`, temporary firewall opening for the agent
 - ✅ 2026-12-07, Azure DevOps: first end-to-end run of the stage templates
@@ -186,6 +230,8 @@ The full list with what each run verified: [docs/testing/live-tests.md](docs/tes
 - ⏳ `acc` and `prd` (zone-redundant plan, resource locks)
 - ⏳ GitHub Actions deploy job of the current pipeline version (runs from `main` after merge)
 - ⏳ Message flow in `private_endpoints` mode (needs a client inside the virtual network)
+- ⏳ API Management gateway logs in Log Analytics (`azuremonitor` diagnostic added after the run)
+- ⏳ Refusals run as the vending and deploy identities themselves (creating or deleting a resource group, granting Owner)
 
 How the repository measures up against Microsoft's own guidance (Azure Pipelines security, Well-Architected
 Framework, Microsoft cloud security benchmark, Azure Verified Modules), including what is still open:
@@ -197,7 +243,8 @@ Framework, Microsoft cloud security benchmark, Azure Verified Modules), includin
 | ---- | ------- |
 | Foundation | [naming](terraform/modules/basic/naming), [resource_group](terraform/modules/basic/resource_group), [user_assigned_identity](terraform/modules/basic/user_assigned_identity), [iam](terraform/modules/basic/iam) |
 | Monitoring | [log_analytics_workspace](terraform/modules/basic/log_analytics_workspace), [application_insights](terraform/modules/basic/application_insights) |
-| Secrets | [key_vault](terraform/modules/basic/key_vault), [key_vault_secret](terraform/modules/basic/key_vault_secret) (read), [key_vault_secrets_put_once](terraform/modules/basic/key_vault_secrets_put_once) |
+| Access | [connections](terraform/modules/basic/connections) (declared connections, exact data roles), [role_catalogue](terraform/modules/basic/role_catalogue) |
+| Secrets | [key_vault](terraform/modules/basic/key_vault), [key_vault_secret](terraform/modules/basic/key_vault_secret) (reference), [key_vault_secrets_put_once](terraform/modules/basic/key_vault_secrets_put_once) |
 | Messaging | [service_bus](terraform/modules/basic/service_bus), [service_bus_queue](terraform/modules/basic/service_bus_queue), [service_bus_topic](terraform/modules/basic/service_bus_topic), [service_bus_subscription](terraform/modules/basic/service_bus_subscription) |
 | Compute | [service_plan](terraform/modules/basic/service_plan), [function_app_linux](terraform/modules/basic/function_app_linux) |
 | Logic Apps | [logic_app](terraform/modules/basic/logic_app), [logic_app_trigger_http_request_data](terraform/modules/basic/logic_app_trigger_http_request_data), [api_connectors/service_bus_managed_identity](terraform/modules/basic/api_connectors/service_bus_managed_identity) |

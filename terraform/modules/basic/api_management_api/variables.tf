@@ -15,17 +15,78 @@ variable "api_settings" {
     service_url           = string,
     revision              = string,
     basepath              = string,
-    subscription_required = bool,
+    subscription_required = optional(bool, false),
     openapi_file_path     = optional(string),
     wsdl_file_path        = optional(string)
   })
-  description = "Settings to use for this API. Either Openapi or wsdl file path should be set."
+  description = "Settings to use for this API. Either openapi_file_path or wsdl_file_path must be set. subscription_required defaults to false: callers authenticate with OAuth 2.0, not with a subscription key."
+}
+
+variable "tenant_id" {
+  type        = string
+  description = "Microsoft Entra tenant ID whose tokens the API accepts."
+}
+
+variable "application_name" {
+  type        = string
+  description = "Display name of the API's app registration, e.g. \"Orders API (dev)\"."
 }
 
 variable "app_api_endpoint" {
   type        = string
-  description = "The endpoint for the app's api. Defaults to the api's name when left empty"
+  description = "Name in the application ID URI api://<name>. Defaults to the API name."
   default     = null
+}
+
+variable "identifier_uri" {
+  type        = string
+  description = "Full application ID URI, overrides api://<app_api_endpoint> (e.g. api://<tenant-id>/orders or a verified domain)."
+  default     = null
+}
+
+variable "app_roles" {
+  type = map(object({
+    display_name         = string
+    description          = string
+    allowed_member_types = optional(list(string), ["Application"])
+  }))
+  description = "App roles of the API by value, e.g. { \"Orders.Read\" = {...}, \"Orders.Write\" = {...} }. Callers get only the roles they need; operations require their exact role. allowed_member_types: Application (daemons, managed identities) and/or User."
+
+  validation {
+    condition     = length(var.app_roles) > 0 && alltrue([for k in keys(var.app_roles) : can(regex("^[A-Za-z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*$", k))])
+    error_message = "Define at least one app role, named <Resource>.<Permission>, e.g. Orders.Read."
+  }
+
+  validation {
+    condition     = alltrue([for r in values(var.app_roles) : length(r.allowed_member_types) > 0 && length(setsubtract(r.allowed_member_types, ["Application", "User"])) == 0])
+    error_message = "allowed_member_types may only contain Application and User."
+  }
+}
+
+variable "callers" {
+  type = map(object({
+    principal_object_id = string
+    roles               = list(string)
+  }))
+  description = "Who may call the API and with which roles, e.g. { publisher = { principal_object_id = <managed identity>, roles = [\"Orders.Write\"] } }. Principals are service principals, managed identities or groups (no single users)."
+  default     = {}
+
+  validation {
+    condition     = alltrue([for c in values(var.callers) : length(c.roles) > 0 && length(setsubtract(c.roles, keys(var.app_roles))) == 0])
+    error_message = "Every caller needs at least one role, and only roles defined in app_roles."
+  }
+}
+
+variable "allowed_client_application_ids" {
+  type        = list(string)
+  description = "Optional allow-list of client application IDs (azp/appid claim). Empty accepts any client that holds a role."
+  default     = []
+}
+
+variable "owners" {
+  type        = list(string)
+  description = "Object IDs of extra owners of the app registration."
+  default     = []
 }
 
 variable "wsdl_selector" {
@@ -34,18 +95,6 @@ variable "wsdl_selector" {
     endpoint_name = string
   })
   description = "A selector for the wsdl file when only part of the document should be used"
-  default     = null
-}
-
-variable "owners" {
-  type        = list(any)
-  description = "List of AAD object IDs to set as API management owners."
-  default     = []
-}
-
-variable "group_id" {
-  type        = string
-  description = "Group ID where service principal of the existing application will belong to"
   default     = null
 }
 
@@ -66,103 +115,65 @@ variable "api_diagnostic_settings" {
     headers_to_log_response   = list(string)
   })
 
-  description = "Settings for api diagnostics, If not needed just provide a null value. Only created when api_management_logger_id is set"
+  description = "Settings for api diagnostics, If not needed just provide a null value. Only created when api_management_logger_id is set. Authorization is never allowed in the logged headers."
 
   default = {
     sampling_percentage       = 5.0,
     always_log_errors         = true,
     log_client_ip             = true,
-    verbosity                 = "verbose", # possible values: verbose, information, error
+    verbosity                 = "information",
     http_correlation_protocol = "W3C"
     headers_to_log_request    = ["content-type", "accept", "origin"],
     headers_to_log_response   = ["content-type", "content-length", "origin"]
   }
-}
 
-variable "authorization_tenant" {
-  type        = string
-  description = "the tenant to use for oauth requests. If not using custom auth/token endpoints this value should be set"
-  default     = null
-}
-
-variable "auth_endpoint" {
-  type        = string
-  description = "Override for authorization endpoint in case custom oauth2 endpoints are used."
-  default     = null
-}
-
-variable "token_endpoint" {
-  type        = string
-  description = "Override for token endpoint in case custom oauth2 endpoints are used."
-  default     = null
-}
-
-variable "client_registration_endpoint" {
-  type        = string
-  description = "URI/URL for the location of client & app registration."
-  default     = "http://localhost"
-}
-
-variable "developer_portal_url" {
-  type        = string
-  description = "url to the apim developer portal where this api is located"
-  default     = null
+  validation {
+    condition = var.api_diagnostic_settings == null ? true : !contains(
+      [for h in concat(var.api_diagnostic_settings.headers_to_log_request, var.api_diagnostic_settings.headers_to_log_response) : lower(h)],
+      "authorization"
+    ) && !contains([for h in var.api_diagnostic_settings.headers_to_log_request : lower(h)], "ocp-apim-subscription-key")
+    error_message = "Never log the Authorization or Ocp-Apim-Subscription-Key header."
+  }
 }
 
 #######################################################
-##########      Authentication Settings      ##########
+##########      Backend authentication       ##########
 #######################################################
 
 variable "backend_type" {
   type        = string
-  description = "The type of backend used by the api. Should be public, basic-auth, body-auth or managed-identity"
+  description = "How API Management authenticates to the backend: managed-identity (default, no secret), public, or for third-party backends basic-auth, body-auth, oauth, api-token, which read their secrets from Key Vault-backed named values."
+  default     = "managed-identity"
 
   validation {
     condition     = contains(["public", "basic-auth", "managed-identity", "body-auth", "oauth", "api-token"], var.backend_type)
-    error_message = "Argument \"backend_type\" must be either \"public\", \"basic-auth\", \"body-auth\", \"oauth\" , \"api-token\" or \"managed-identity\"."
+    error_message = "backend_type must be managed-identity, public, basic-auth, body-auth, oauth or api-token."
   }
-}
-
-variable "basic_auth_settings" {
-  type = object({
-    key_vault_id    = optional(string),
-    username_secret = optional(string),
-    password_secret = optional(string),
-    username        = optional(string),
-    password        = optional(string),
-  })
-  description = "Settings to be used for basic auth, one can either use a key vault or provide the username and password directly using named values."
-  default     = null
-}
-
-variable "aad_settings" {
-  type = object({
-    openid_url = string,
-    issuer     = string,
-  })
-  description = "An object representing the settings to be used for AAD authentication"
-}
-
-variable "application_name" {
-  type        = string
-  description = "The name to use for the application created to verify AAD authorization"
 }
 
 variable "managed_identity_resource" {
   type        = string
-  description = "The resource to validate the managed identity"
+  description = "Application ID URI of the backend for backend_type managed-identity, e.g. api://orders-backend. The backend validates the token and its role."
+  default     = null
+}
+
+variable "basic_auth_settings" {
+  type = object({
+    username_named_value = string,
+    password_named_value = string,
+  })
+  description = "Named values (Key Vault-backed, see api_management_named_values) holding the backend's basic auth user name and password."
   default     = null
 }
 
 variable "body_auth_settings" {
   type = object({
-    key_vault_id    = string,
-    username_key    = string,
-    username_secret = string,
-    password_secret = string,
-    password_key    = string,
+    username_key         = string,
+    password_key         = string,
+    username_named_value = string,
+    password_named_value = string,
   })
-  description = "Values used for body authentication"
+  description = "Body keys and Key Vault-backed named values for body authentication."
   default     = null
 }
 
@@ -180,24 +191,23 @@ variable "soap_pass_through" {
 
 variable "oauth_settings" {
   type = object({
-    tenant_id     = string, // May contain value or APIM variable: {{var_name}}
-    scope         = string, // May contain value or APIM variable: {{var_name}}
-    client_id     = string, // May contain value or APIM variable: {{var_name}}
-    client_secret = string, // May contain value or APIM variable: {{var_name}}
+    tenant_id                 = string, // value or {{named_value}}
+    scope                     = string, // value or {{named_value}}
+    client_id                 = string, // value or {{named_value}}
+    client_secret_named_value = string, // Key Vault-backed named value
   })
-  description = "Values used for oAuth authentication to the back-end"
+  description = "Client credentials for a third-party OAuth backend. The secret comes from a Key Vault-backed named value. For Entra-protected backends use managed-identity instead."
   default     = null
 }
 
 variable "api_token_settings" {
   type = object({
-    prefix = optional(string), // fe Bearer or ApiToken
-    token  = string            // Can be value or APIM named value: {{var_name}}
+    prefix            = optional(string), // e.g. Bearer or ApiToken
+    token_named_value = string            // Key Vault-backed named value
   })
-  description = "Values for api-token authentication"
+  description = "Static token for a third-party backend, read from a Key Vault-backed named value."
   default     = null
 }
-
 
 variable "custom_xml_policy_append" {
   type        = string
@@ -207,7 +217,7 @@ variable "custom_xml_policy_append" {
 
 variable "custom_xml_policy_prepend" {
   type        = string
-  description = "Additional xml policies to add to the policy before the default authentification policies are applied"
+  description = "Additional xml policies to add before token validation (e.g. rate-limit-by-key, CORS)"
   default     = null
 }
 

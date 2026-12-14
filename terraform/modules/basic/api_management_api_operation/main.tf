@@ -19,6 +19,8 @@ resource "azurerm_api_management_api_operation" "operation" {
   }
 }
 
+// The API policy (api_management_api) validates the token and stores it in context.Variables["jwt"];
+// this policy only checks that the token holds one of the operation's roles.
 resource "azurerm_api_management_api_operation_policy" "operation-policies" {
   api_name            = var.api_name
   api_management_name = var.api_management_name
@@ -28,7 +30,17 @@ resource "azurerm_api_management_api_operation_policy" "operation-policies" {
   xml_content = <<XML
 <policies>
   <inbound>
-  <base />
+    <base />
+    %{if length(var.required_roles) > 0}
+    <choose>
+      <when condition="@(!((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;roles&quot;, new string[0]).Intersect(new [] { ${join(", ", [for r in var.required_roles : "&quot;${r}&quot;"])} }).Any())">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-body>Forbidden. The access token has no role for this operation.</set-body>
+        </return-response>
+      </when>
+    </choose>
+    %{endif}
     %{if var.custom_xml_policy_prepend != null}
       ${var.custom_xml_policy_prepend}
       %{endif}

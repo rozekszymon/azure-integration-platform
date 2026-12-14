@@ -5,13 +5,15 @@
 #
 # Usage:  terraform -chdir=terraform/examples/integration_platform output -json > outputs.json
 #         tools/loadtest/servicebus-load.sh outputs.json [count=10000] [parallel=10]
-# Needs:  az (logged in, Reader on the resource groups + function key access), jq, curl.
+# Needs:  az (logged in, Reader on the resource groups + function key access), jq, curl, python3.
 set -euo pipefail
 
 outputs=${1:?Pass the path of terraform output -json}
 count=${2:-10000}
 parallel=${3:-10}
 now() { python3 -c "import time; print(time.time())"; }  # portable (macOS date has no %N)
+# Arithmetic on fractional seconds without bc (Git Bash on Windows has none): calc '<python expression>'.
+calc() { python3 -c "print($1)"; }
 out() { jq -er --arg k "$1" '.[$k] | if type == "object" then .value else . end' "$outputs"; }
 
 publisher=$(out publisher_function_app_name)
@@ -50,7 +52,7 @@ for f in "$responses"/*.json; do
   sent=$((sent + ${n:-0}))
 done
 failed=$(cat "$responses"/*.status | awk '$1 != 200' | wc -l | tr -d ' ')
-printf 'sent %s of %s in %.1f s (%s calls not 200)\n' "$sent" "$count" "$(echo "$sent_at - $start" | bc)" "$failed"
+printf 'sent %s of %s in %.1f s (%s calls not 200)\n' "$sent" "$count" "$(calc "$sent_at - $start")" "$failed"
 for f in "$responses"/*.json; do
   jq -c 'select(type == "object" and .error != null)' "$f" 2>/dev/null || true
 done
@@ -62,8 +64,8 @@ while true; do
   sleep 5
 done
 done_at=$(now)
-total=$(echo "$done_at - $start" | bc)
-printf 'drained in %.1f s total, %.0f msg/s end to end\n' "$total" "$(echo "$sent / $total" | bc -l)"
+total=$(calc "$done_at - $start")
+printf 'drained in %.1f s total, %.0f msg/s end to end\n' "$total" "$(calc "$sent / $total")"
 
 app_id=$(az monitor app-insights component show -g "$subscriber_rg" --query "[0].appId" -o tsv)
 echo "App Insights (ingestion can lag 1-3 min; re-run the query below if counts are low):"
@@ -74,5 +76,16 @@ query="traces
 | summarize processed = count(), p50_ms = percentile(latency, 50), p95_ms = percentile(latency, 95),
             p99_ms = percentile(latency, 99), max_ms = max(latency), first_at = min(timestamp), last_at = max(timestamp)"
 sleep 90
-az monitor app-insights query --app "$app_id" --analytics-query "$query" \
-  --query "tables[0].{columns: columns[].name, rows: rows}" -o json
+result=$(az monitor app-insights query --app "$app_id" --analytics-query "$query" \
+  --query "tables[0].{columns: columns[].name, rows: rows}" -o json)
+echo "$result"
+
+# No row for this run means the subscriber's own ILogger traces did not arrive (only the host's did).
+# Show which trace categories did arrive, so the gap is visible instead of an empty latency line.
+if [ "$(jq -r '.rows[0][0] // 0' <<<"$result")" -eq 0 ]; then
+  echo "No subscriber traces for run $run_id yet. Trace categories in the last 30 minutes:"
+  az monitor app-insights query --app "$app_id" --analytics-query "traces
+| where timestamp > ago(30m)
+| summarize rows = count() by category = tostring(customDimensions['Category']), cloud_RoleName" \
+    --query "tables[0].rows" -o tsv
+fi

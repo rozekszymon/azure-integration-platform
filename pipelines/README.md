@@ -76,10 +76,12 @@ Source: [pipeline-identity.drawio](../docs/diagrams/pipeline-identity.drawio).
    In a **public repository** store `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and
    `TFSTATE_STORAGE_ACCOUNT` as secrets: variables are printed in plain text in the run logs (step
    environment, `terraform apply` resource IDs), secrets are masked.
-3. Secret Terraform variables: one secret `TF_VARS_JSON` in `<env>-plan`, for example
-   `{"external_api_client_secret": "..."}`. Each key becomes `TF_VAR_<key>` for the plan and every
-   value is masked in logs. Apply does not need it: the values are inside the plan file, which is why
-   the plan is never a workflow artifact. It is stored next to the state (`plans/<state key>/<run>.tar`,
+3. Secret Terraform variables: none in the example, because every connection uses a managed identity. If a
+   root module of yours needs one (a key of an external API), add one secret `TF_VARS_JSON` in `<env>-plan`,
+   for example `{"external_api_key": "..."}`: each key becomes `TF_VAR_<key>` for the plan and every value is
+   masked in logs. Declare such a variable `ephemeral = true` and write it with a write-only argument
+   (`value_wo`), so it never reaches the plan file or the state; an ephemeral value must then be given to the
+   apply job too. The plan is never a workflow artifact either way. It is stored next to the state (`plans/<state key>/<run>.tar`,
    Entra ID only) and deleted after apply; see the lifecycle rule in [docs/setup](../docs/setup/README.md#1-terraform-state-storage).
    The run summary lists only the resource addresses and actions, no attribute values.
 4. Copy [`github/deploy-integration-platform.yml`](github/deploy-integration-platform.yml) to

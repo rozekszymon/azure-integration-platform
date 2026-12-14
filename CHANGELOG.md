@@ -4,6 +4,34 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+- **Security first (breaking, see [MIGRATION.md](MIGRATION.md)).** No keys anywhere: Service Bus local auth and
+  Storage Shared Key off by default, no key or connection string outputs, write-only arguments for the few secrets
+  left. New `connections` module: each component declares what it talks to and gets one data role on the narrowest
+  resource. Key Vaults deny by default. [docs/security/security-first.md](docs/security/security-first.md).
+- Resource group vending: `platform/projects.yaml`, `terraform/platform/resource_groups` and its pipeline create the
+  resource groups with the shared naming module (Terraform and Bicep give the same names); deploy identity gets
+  Contributor on those groups only, plan identity the custom *Terraform Plan Reader* (Reader plus
+  `Microsoft.Web/sites/config/list/action` and `sites/slots/config/list/action`: plain Reader failed `terraform plan` on
+  the Function App settings in the live test). The vending identity also gets Storage Blob Data Contributor on the state
+  container; the vending scripts stop on any `az` error and update an existing custom role.
+  [docs/security/pipeline-identities.md](docs/security/pipeline-identities.md).
+- APIs with OAuth 2.0 app roles: `api_management_api` creates the app registration, roles and per-operation
+  `validate-azure-ad-token`; no subscription keys or client secrets.
+- `api_management`: gateway logs to Log Analytics through an `azuremonitor` diagnostic (no request headers logged) and
+  resource-specific tables (`ApiManagementGatewayLogs`) instead of `AzureDiagnostics`.
+- Guardrails: gitleaks and Checkov on every pull request, actions pinned to commit SHAs, provider lock files,
+  Azure Policy assignment scripts (Audit, then Deny). [docs/security/guardrails.md](docs/security/guardrails.md).
+- Role catalogue grows to 11 roles; `delegate-role-assignments` rebuilds the condition from it.
+- Azure DevOps stage template writes boolean `TfVars` in lowercase (`TF_VAR_x=true`), so a boolean pipeline
+  parameter such as `CreateResourceGroups` reaches Terraform as a valid bool.
+- Load test runs in Git Bash on Windows (no `bc`) and lists the trace categories when a run finds no subscriber traces.
+- Skills: a "Security first" section that decides before every other rule.
+- Tested live on Azure (2026-12-14, Azure DevOps, `dev`): 100 of 100 orders, SAS and Shared Key refused, exact data
+  roles; vending from `main`, deploy with nothing on the subscription, plan as Terraform Plan Reader; API Management
+  with OAuth 2.0: 401 without a valid token, `Orders.Read` gets GET 200 and POST 403.
+  [docs/testing/live-tests.md](docs/testing/live-tests.md), screenshots of every check in
+  [docs/testing/security-evidence.md](docs/testing/security-evidence.md).
+
 - Docs: README and lessons wording cleaned up (plain labels instead of bold ones, first person). No change to code or modules.
 - Breaking (security): the pipeline identity can no longer give a role to itself. The condition on its *Role Based
   Access Control Administrator* role adds `PrincipalId ForAnyOfAllValues:GuidNotEquals {self}` to both the add and

@@ -42,11 +42,8 @@ output "virtual_network_id" {
 }
 
 output "deployer_firewalls" {
-  description = "Storage accounts and Key Vaults behind a firewall. The pipelines add their agent IP to these for the deploy and remove it afterwards (open_data_plane_firewalls)."
-  value = local.networked ? concat(
-    local.service_endpoints ? [module.landing_zone.key_vault_id] : [],
-    [module.publisher.storage_account_id, module.subscriber.storage_account_id],
-  ) : []
+  description = "Storage accounts behind a firewall that Terraform itself reaches through the data plane. The pipelines add their agent IP to these for the deploy and remove it afterwards (open_data_plane_firewalls). The Key Vaults are not listed: Terraform writes no secrets, so they stay closed."
+  value       = local.networked ? [module.publisher.storage_account_id, module.subscriber.storage_account_id] : []
 }
 
 output "deployer_scm_sites" {

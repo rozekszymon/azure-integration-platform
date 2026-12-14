@@ -55,7 +55,7 @@ module "service_bus_messaging" {
 | resource\_group\_name | Resource group of the namespace. | `string` | n/a | yes |
 | capacity | Messaging units for Premium. | `number` | `1` | no |
 | diagnostics\_enabled | Set to true when log\_analytics\_workspace\_id comes from a resource created in the same apply. Null means: enabled when the ID is set. | `bool` | `null` | no |
-| local\_auth\_enabled | Allow SAS / connection string auth. Set to false to force managed identity. | `bool` | `true` | no |
+| local\_auth\_enabled | Allow SAS / connection string auth. Off by default: clients use managed identity and the exact data role on the entity. | `bool` | `false` | no |
 | log\_analytics\_workspace\_id | Send namespace diagnostics to this Log Analytics workspace. Null disables diagnostics. | `string` | `null` | no |
 | minimum\_tls\_version | Minimum TLS version. | `string` | `"1.2"` | no |
 | network\_rule\_set | Namespace firewall (IP ranges and service endpoint subnets, the latter Premium only). Null leaves it open. | <pre>object({<br/>    default_action           = optional(string, "Deny")<br/>    trusted_services_allowed = optional(bool, true)<br/>    ip_rules                 = optional(list(string), [])<br/>    subnet_ids               = optional(list(string), [])<br/>  })</pre> | `null` | no |
@@ -73,8 +73,8 @@ module "service_bus_messaging" {
 | endpoint | Namespace endpoint (https://<name>.servicebus.windows.net:443/). Use the host part as fully qualified namespace for managed identity clients. |
 | namespace\_id | n/a |
 | namespace\_name | n/a |
-| primary\_connection\_string | n/a |
 | queue\_ids | n/a |
+| security | Security settings of the namespace as deployed (local\_auth\_enabled, public\_network\_access\_enabled, minimum\_tls\_version). |
 | subscription\_ids | Map of "topic/subscription" to subscription ID. |
 | topic\_ids | n/a |
 <!-- END_TF_DOCS -->

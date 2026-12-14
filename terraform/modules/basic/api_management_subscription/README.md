@@ -51,11 +51,11 @@ module "api_management_subscription" {
 | ---- | ----------- | ---- | ------- | :------: |
 | api\_management\_name | Name of the API Management service. | `string` | n/a | yes |
 | name | Subscription id (name) in API Management. | `string` | n/a | yes |
+| product\_name | Product id to scope the subscription to. Required: an all-APIs key is not allowed. | `string` | n/a | yes |
 | resource\_group\_name | Resource group of the API Management service. | `string` | n/a | yes |
 | allow\_tracing | Allow request tracing with this subscription key. Keep false outside development. | `bool` | `false` | no |
 | display\_name | Display name. Defaults to name. | `string` | `null` | no |
 | key\_vault\_secret | Store the primary key as this Key Vault secret. Null skips it. | <pre>object({<br/>    key_vault_id = string<br/>    name         = string // e.g. "ErpApi--Headers--Ocp-Apim-Subscription-Key" for .NET configuration<br/>  })</pre> | `null` | no |
-| product\_name | Product id to scope the subscription to. Null scopes it to all APIs. | `string` | `null` | no |
 | state | active, suspended, submitted, rejected, cancelled or expired. | `string` | `"active"` | no |
 
 ## Outputs
@@ -64,5 +64,4 @@ module "api_management_subscription" {
 | ---- | ----------- |
 | id | n/a |
 | key\_vault\_secret\_versionless\_id | n/a |
-| primary\_key | n/a |
 <!-- END_TF_DOCS -->

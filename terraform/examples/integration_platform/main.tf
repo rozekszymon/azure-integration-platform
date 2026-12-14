@@ -133,8 +133,15 @@ module "network" {
 module "landing_zone" {
   source = "../../modules/composite/integration_landing_zone"
 
-  workload       = "shared"
-  environment    = var.environment
+  workload    = "shared"
+  environment = var.environment
+
+  // The resource group vending pipeline (terraform/platform/resource_groups) creates the resource groups with the
+  // same naming module; this deployment only gets Contributor on them. create_resource_groups = true is for a
+  // subscription without that pipeline.
+  create_resource_group = var.create_resource_groups
+  resource_group_name   = module.names.shared.resource_group
+
   location       = var.location
   location_short = var.location_short
   name_suffix    = var.name_suffix
@@ -156,8 +163,11 @@ module "landing_zone" {
   service_bus_public_network_access_enabled = !local.private_endpoints
   service_bus_network_rule_set              = local.service_endpoints ? { subnet_ids = [local.app_subnet_id] } : null
 
+  // Deny by default in every mode: nothing reads this vault from outside the network, and Terraform writes no secrets.
   key_vault_public_network_access_enabled = !local.private_endpoints
   key_vault_network_acls                  = local.service_endpoints ? { virtual_network_subnet_ids = [local.app_subnet_id] } : null
+  key_vault_purge_protection_enabled      = var.key_vault_purge_protection_enabled
+  key_vault_soft_delete_retention_days    = var.key_vault_soft_delete_retention_days
 
   private_endpoint = local.private_endpoint
 }
@@ -167,12 +177,13 @@ module "landing_zone" {
 module "workload" {
   source = "../../modules/composite/workload_base"
 
-  location            = var.location
-  environment         = var.environment
-  resource_group_name = module.names.workload.resource_group
-  service_plan_name   = module.names.workload.app_service_plan
-  non_production_sku  = var.non_production_plan_sku
-  tags                = var.tags
+  location              = var.location
+  environment           = var.environment
+  create_resource_group = var.create_resource_groups
+  resource_group_name   = module.names.workload.resource_group
+  service_plan_name     = module.names.workload.app_service_plan
+  non_production_sku    = var.non_production_plan_sku
+  tags                  = var.tags
 
   // Fixed instances over the zones. Autoscaling stays off: it would fight the fixed worker_count on every apply.
   production_zone_balancing = var.production_zone_redundant
@@ -184,7 +195,7 @@ module "publisher" {
   source = "../../modules/composite/function_app_stack"
 
   location                  = var.location
-  create_resource_group     = true
+  create_resource_group     = var.create_resource_groups
   resource_group_name       = module.publisher_names.application.resource_group
   function_app_name         = module.publisher_names.application.function_app
   storage_account_name      = module.publisher_names.application.storage_account
@@ -224,7 +235,7 @@ module "subscriber" {
   source = "../../modules/composite/function_app_stack"
 
   location                  = var.location
-  create_resource_group     = true
+  create_resource_group     = var.create_resource_groups
   resource_group_name       = module.subscriber_names.application.resource_group
   function_app_name         = module.subscriber_names.application.function_app
   storage_account_name      = module.subscriber_names.application.storage_account
@@ -236,9 +247,7 @@ module "subscriber" {
   integration_subnet_id    = local.app_subnet_id
   vnet_integration_enabled = local.networked
   storage_network_rules    = local.networked ? { virtual_network_subnet_ids = local.service_endpoints ? [local.app_subnet_id] : [] } : null
-  // The dedicated vault stays reachable for the deployer, because Terraform writes the secret below
-  // through the Key Vault data plane. Lock it too once the pipeline runs on an agent inside the network.
-  private_endpoint = local.private_endpoint
+  private_endpoint         = local.private_endpoint
 
   ip_restriction_default_action     = local.app_inbound.default_action
   scm_use_main_ip_restriction       = local.app_inbound.scm_uses_main
@@ -248,13 +257,17 @@ module "subscriber" {
   log_analytics_workspace_id = module.landing_zone.log_analytics_workspace_id
   diagnostics_enabled        = true
 
+  // The app's own vault, locked like the shared one: deny by default, the app subnet only (service endpoints) or the
+  // private endpoint only. Terraform writes no secret into it, so the deployer needs neither a data role nor a
+  // network path. A team member puts a secret once from inside the network:
+  //   az keyvault secret set --vault-name <name> --name ExternalApi--ClientSecret --value ...
   dedicated_key_vault = {
-    name            = module.subscriber_names.application.key_vault
-    secret_officers = var.developer_group_object_ids
-  }
-
-  key_vault_secrets = {
-    "ExternalApi--ClientSecret" = var.external_api_client_secret
+    name                          = module.subscriber_names.application.key_vault
+    secret_officers               = var.developer_group_object_ids
+    purge_protection_enabled      = var.key_vault_purge_protection_enabled
+    soft_delete_retention_days    = var.key_vault_soft_delete_retention_days
+    public_network_access_enabled = !local.private_endpoints
+    network_acls                  = local.service_endpoints ? { virtual_network_subnet_ids = [local.app_subnet_id] } : null
   }
 
   service_bus = {

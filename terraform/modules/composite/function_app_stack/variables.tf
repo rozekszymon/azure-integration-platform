@@ -234,8 +234,8 @@ variable "key_vault" {
 variable "dedicated_key_vault" {
   type = object({
     name                          = string
-    purge_protection_enabled      = optional(bool, false)
-    soft_delete_retention_days    = optional(number, 7)
+    purge_protection_enabled      = optional(bool, true)
+    soft_delete_retention_days    = optional(number, 90)
     secret_officers               = optional(list(string), []) // e.g. the dev team group, gets "Key Vault Secrets Officer"
     public_network_access_enabled = optional(bool, true)
     network_acls = optional(object({
@@ -245,15 +245,46 @@ variable "dedicated_key_vault" {
       virtual_network_subnet_ids = optional(list(string), [])
     }))
   })
-  description = "Create a Key Vault (RBAC) for this app only. The app gets Secrets User, the deployer and secret_officers get Secrets Officer."
+  description = "Create a Key Vault (RBAC) for this app only. The app gets Secrets User and secret_officers (groups) get Secrets Officer; the deployer gets Secrets Officer only when key_vault_secret_names is not empty. network_acls null denies everything except trusted Azure services."
   default     = null
 }
 
-variable "key_vault_secrets" {
+variable "key_vault_secret_names" {
+  type        = list(string)
+  description = "Names of the secrets Terraform writes into the app's Key Vault, e.g. [\"ExternalApi--ClientSecret\"] (.NET style Section--Key). Prefer no secrets at all: a connection with a managed identity needs none. The values come from key_vault_secret_values."
+  default     = []
+}
+
+variable "key_vault_secret_values" {
   type        = map(string)
-  description = "Secrets to write into the app's Key Vault. Use .NET style names (Section--Key) to read them with the Key Vault configuration provider."
+  description = "Secret values by name, for key_vault_secret_names. Ephemeral and written with value_wo: the values never reach the plan file or the state. Pass them again at apply time (TF_VAR_...)."
   default     = {}
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "key_vault_secrets_version" {
+  type        = number
+  description = "Raise by one to write new values of key_vault_secret_values (rotation). Write-only values are only sent when this changes."
+  default     = 1
+}
+
+variable "connections" {
+  type = map(object({
+    to          = string // resource ID of the target, the narrowest one that works
+    kind        = string // e.g. servicebus_queue, storage_container, eventgrid_topic (role catalogue, connections)
+    can         = string // e.g. send, receive, read_write, publish
+    description = optional(string)
+  }))
+  description = "Other resources this app talks to with its own identity. The exact data roles come from the role catalogue (basic/connections). Its own storage, Key Vault, topics and subscriptions are wired already."
+  default     = {}
+  validation {
+    condition = alltrue([
+      for connection in values(var.connections) :
+      can(jsondecode(file("${path.module}/../../basic/role_catalogue/roles.json")).connections[connection.kind][connection.can])
+    ])
+    error_message = "Unknown kind or action. Use a kind and a can from the role catalogue (terraform/modules/basic/role_catalogue/roles.json, connections), or add one there first."
+  }
 }
 
 variable "service_bus" {
@@ -262,7 +293,6 @@ variable "service_bus" {
     fully_qualified_namespace = string                     // <name>.servicebus.windows.net
     sender_topics             = optional(list(string), []) // names of topics the app publishes to: Data Sender on each topic
     sender_topic_ids          = optional(map(string), {})  // same, as name => topic ID, for topics created in the same apply
-    namespace_roles           = optional(list(string), []) // only if the app really needs namespace-wide rights
     subscriptions = optional(map(object({
       topic_name                                = optional(string) // topic that already exists in the namespace
       topic_id                                  = optional(string) // or the topic ID, for a topic created in the same apply

@@ -25,8 +25,10 @@ resource "azurerm_key_vault" "key_vault" {
   public_network_access_enabled   = var.public_network_access_enabled
   tags                            = var.tags
 
+  // Deny by default: null means no rules, so only trusted Azure services, listed subnets and IPs get in.
+  // Pass default_action = "Allow" explicitly to open the vault (not recommended).
   dynamic "network_acls" {
-    for_each = var.network_acls == null ? [] : [var.network_acls]
+    for_each = [var.network_acls == null ? { bypass = "AzureServices", default_action = "Deny", ip_rules = [], virtual_network_subnet_ids = [] } : var.network_acls]
 
     content {
       bypass                     = network_acls.value.bypass

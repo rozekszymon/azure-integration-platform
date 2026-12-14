@@ -1,0 +1,15 @@
+{
+  "_comment": "Built-in Azure Policy definitions that enforce the security-first standard (docs/security/security-first.md). Looked up by display name, so a renamed definition fails the script instead of silently assigning nothing. Start with Audit, switch to Deny once the compliance view is clean.",
+  "policies": [
+    { "displayName": "Service Bus Namespaces should have local authentication methods disabled", "why": "no SAS keys" },
+    { "displayName": "Storage accounts should prevent shared key access", "why": "no account keys" },
+    { "displayName": "Azure Key Vault should use RBAC permission model", "why": "no access policies" },
+    { "displayName": "Key vaults should have deletion protection enabled", "why": "purge protection" },
+    { "displayName": "Azure Key Vault should have firewall enabled or public network access disabled", "why": "deny by default" },
+    { "displayName": "Azure Event Grid topics should have local authentication methods disabled", "why": "no access keys" },
+    { "displayName": "Application Insights components should block non-Azure Active Directory based ingestion.", "why": "telemetry with Entra auth" },
+    { "displayName": "API Management minimum API version should be set to 2019-12-01 or higher", "why": "no secret reads through old API versions" },
+    { "displayName": "Storage accounts should have the specified minimum TLS version", "why": "TLS 1.2" },
+    { "displayName": "Function apps should only be accessible over HTTPS", "why": "HTTPS only" }
+  ]
+}

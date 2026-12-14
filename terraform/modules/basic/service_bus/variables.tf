@@ -24,16 +24,6 @@ variable "sku" {
   }
 }
 
-variable "authorization_rule" {
-  type = object({
-    listen = bool
-    send   = bool
-    manage = bool
-  })
-  description = "Manages a ServiceBus Namespace authorization Rule within the ServiceBus."
-  default     = null
-}
-
 variable "log_analytics_workspace_id" {
   type        = string
   description = "Specifies the ID of a Log Analytics Workspace where diagnostics data should be sent."
@@ -59,8 +49,8 @@ variable "minimum_tls_version" {
 
 variable "local_auth_enabled" {
   type        = bool
-  description = "Allow SAS (connection string) authentication. Set to false to force Entra ID / managed identity."
-  default     = true
+  description = "Allow SAS (connection string) authentication. Off by default: clients use Entra ID (managed identity + Azure Service Bus Data Sender/Receiver on the entity). Turning it on needs a written reason in the calling module."
+  default     = false
 }
 
 variable "public_network_access_enabled" {

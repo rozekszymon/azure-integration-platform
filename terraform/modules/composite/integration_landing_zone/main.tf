@@ -1,6 +1,6 @@
 // Integration landing zone: the shared base for an Azure integration platform
 // (resource group, Log Analytics + Application Insights, RBAC Key Vault, Service Bus with its topology
-// and a shared user-assigned identity for workloads), with diagnostics wired to the workspace.
+// and an optional shared user-assigned identity without roles), with diagnostics wired to the workspace.
 
 locals {
   base_name    = join("-", compact([var.workload, var.environment, var.location_short]))
@@ -23,25 +23,6 @@ locals {
   }, var.tags)
 
   resource_group_name = var.create_resource_group ? module.resource_group[0].name : var.resource_group_name
-
-  identity_roles = var.create_workload_identity ? {
-    key_vault_secrets_user = {
-      scope = module.key_vault.id
-      role  = "Key Vault Secrets User"
-    }
-    service_bus_data_sender = {
-      scope = module.service_bus.namespace_id
-      role  = "Azure Service Bus Data Sender"
-    }
-    service_bus_data_receiver = {
-      scope = module.service_bus.namespace_id
-      role  = "Azure Service Bus Data Receiver"
-    }
-    monitoring_metrics_publisher = {
-      scope = module.monitoring.application_insights_id
-      role  = "Monitoring Metrics Publisher"
-    }
-  } : {}
 }
 
 check "service_bus_network" {
@@ -91,7 +72,7 @@ module "key_vault" {
   soft_delete_retention_days             = var.key_vault_soft_delete_retention_days
   public_network_access_enabled          = var.key_vault_public_network_access_enabled
   network_acls                           = var.key_vault_network_acls
-  add_current_principal_as_administrator = true
+  add_current_principal_as_administrator = var.deployer_writes_secrets
   secret_administrators                  = var.key_vault_administrators
   log_analytics_workspace_id             = module.monitoring.log_analytics_workspace_id
   diagnostics_enabled                    = true
@@ -123,16 +104,6 @@ module "workload_identity" {
   location            = var.location
   resource_group_name = local.resource_group_name
   tags                = local.tags
-}
-
-resource "azurerm_role_assignment" "workload_identity" {
-  for_each = local.identity_roles
-
-  scope                            = each.value.scope
-  role_definition_name             = each.value.role
-  principal_id                     = module.workload_identity[0].principal_id
-  principal_type                   = "ServicePrincipal"
-  skip_service_principal_aad_check = true
 }
 
 // MARK: private endpoints

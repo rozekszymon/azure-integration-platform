@@ -40,11 +40,22 @@ variable "developer_group_object_ids" {
   default     = []
 }
 
-variable "external_api_client_secret" {
-  type        = string
-  description = "Example secret written into the subscriber's Key Vault."
-  default     = "change-me"
-  sensitive   = true
+variable "create_resource_groups" {
+  type        = bool
+  description = "Create the resource groups in this deployment. False (default): the resource group vending pipeline (terraform/platform/resource_groups) created them with the same naming module, and the deployment identity has Contributor only on them, not on the subscription."
+  default     = false
+}
+
+variable "key_vault_purge_protection_enabled" {
+  type        = bool
+  description = "Purge protection on both Key Vaults. Keep it on wherever the environment is not torn down and rebuilt with the same names (acc, prd); dev.tfvars turns it off."
+  default     = true
+}
+
+variable "key_vault_soft_delete_retention_days" {
+  type        = number
+  description = "Days a deleted vault or secret can be recovered (7-90), set once at creation. 90 for acc and prd."
+  default     = 90
 }
 
 variable "tags" {
