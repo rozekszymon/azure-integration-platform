@@ -33,8 +33,8 @@ variable "premium_messaging_partitions" {
 
 variable "local_auth_enabled" {
   type        = bool
-  description = "Allow SAS / connection string auth. Set to false to force managed identity."
-  default     = true
+  description = "Allow SAS / connection string auth. Off by default: clients use managed identity and the exact data role on the entity."
+  default     = false
 }
 
 variable "public_network_access_enabled" {

@@ -62,7 +62,7 @@ module "storage_account_public" {
 | container\_delete\_retention\_policy\_days | Number of days to retain deleted containers. Null disables it. | `number` | `null` | no |
 | cors\_rules | Describes the CORS rules for the storage account | <pre>set(object({<br/>    allowed_headers    = list(string),<br/>    allowed_methods    = list(string),<br/>    allowed_origins    = list(string),<br/>    exposed_headers    = list(string),<br/>    max_age_in_seconds = number<br/>  }))</pre> | `[]` | no |
 | custom\_domain | Describes the custom domain configuration for the storage account | <pre>object({<br/>    name          = string,<br/>    use_subdomain = optional(bool)<br/>  })</pre> | `null` | no |
-| default\_to\_oauth\_authentication | Default to Entra ID authorization in the Azure portal. | `bool` | `false` | no |
+| default\_to\_oauth\_authentication | Default to Entra ID authorization in the Azure portal. | `bool` | `true` | no |
 | delete\_retention\_policy\_days | Number of days to retain deleted blobs. | `number` | `null` | no |
 | enable\_https\_traffic\_only | Forces HTTPS when true | `bool` | `true` | no |
 | is\_hns\_enabled | Is Hierarchical Namespace enabled? | `bool` | `false` | no |
@@ -73,7 +73,7 @@ module "storage_account_public" {
 | nfsv3\_enabled | Is NFSv3 protocol enabled? | `bool` | `false` | no |
 | public\_network\_access | Public network access: Enabled, Disabled or SecuredByPerimeter. | `string` | `"Enabled"` | no |
 | replication\_type | Defines the type of replication to use for this storage account (LRS, ZRS, GRS, RAGRS, GZRS, RAGZRS). | `string` | `"GRS"` | no |
-| shared\_access\_key\_enabled | Allow Shared Key (account key / SAS) authorization. Set to false to force Entra ID auth. | `bool` | `true` | no |
+| shared\_access\_key\_enabled | Allow Shared Key (account key / SAS) authorization. Off by default: callers use Entra ID and a data role. Only the Azure Files content share of Consumption (Y1) and Elastic Premium plans still needs it. | `bool` | `false` | no |
 | static\_website | Describes the static website configuration for the storage account | <pre>object({<br/>    index_document = string,<br/>    error_document = string<br/>  })</pre> | `null` | no |
 | tags | Tags to apply to the storage account. | `map(string)` | `{}` | no |
 | tier | Defines the tier to use for this storage account. | `string` | `"Standard"` | no |
@@ -84,9 +84,8 @@ module "storage_account_public" {
 | ---- | ----------- |
 | id | n/a |
 | name | n/a |
-| primary\_access\_key | n/a |
+| primary\_access\_key | Only for the Azure Files content share of Consumption (Y1) and Elastic Premium Function Apps, which cannot use an identity there. Null while shared\_access\_key\_enabled is false. Never hand it to application code. |
 | primary\_blob\_endpoint | n/a |
-| primary\_connection\_string | n/a |
 | primary\_table\_endpoint | n/a |
 | primary\_web\_endpoint | n/a |
 <!-- END_TF_DOCS -->

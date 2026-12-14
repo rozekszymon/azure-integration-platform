@@ -41,16 +41,6 @@ resource "azurerm_servicebus_namespace" "service_bus" {
   }
 }
 
-resource "azurerm_servicebus_namespace_authorization_rule" "authorization_rule" {
-  count        = var.authorization_rule == null ? 0 : 1
-  name         = "${var.name}-authorization-rule"
-  namespace_id = azurerm_servicebus_namespace.service_bus.id
-
-  listen = var.authorization_rule.listen
-  send   = var.authorization_rule.send
-  manage = var.authorization_rule.manage
-}
-
 data "azurerm_monitor_diagnostic_categories" "diagnostic_categories" {
   count       = local.diagnostics_enabled ? 1 : 0
   resource_id = azurerm_servicebus_namespace.service_bus.id

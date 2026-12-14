@@ -4,6 +4,48 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+### Security first
+
+Breaking. Upgrade steps: [docs/upgrading.md](docs/upgrading.md). Rules and changed defaults:
+[docs/security/security-first.md](docs/security/security-first.md).
+
+- No keys: Service Bus `local_auth_enabled` and Storage `shared_access_key_enabled` default to `false`, Storage uses
+  Entra ID by default, and no module outputs a key, SAS or connection string any more (`service_bus`,
+  `service_bus_messaging`, `storage_account_public`, `storage_blob`, `log_analytics_workspace`,
+  `application_insights`, `monitoring`).
+- Declared connections: new `basic/connections` turns `from`/`to`/`kind`/`can` into one exact data role on one
+  resource (Data Sender on a topic, Data Receiver on a subscription, never namespace-wide). `function_app_stack`
+  takes `connections` instead of `namespace_roles`. The landing zone's shared identity is off and gets no roles.
+- Secrets: written with write-only `value_wo` from ephemeral variables (Terraform >= 1.11), never in plan or state
+  (`function_app_stack` `key_vault_secret_names`, `key_vault_secrets_put_once`, `key_vault_secret`). The example no
+  longer writes a placeholder secret.
+- `key_vault`: purge protection on, 90 days retention, firewall Deny by default, no template deployment, the deployer
+  gets Secrets Officer only where Terraform writes secrets.
+- Pipelines: resource group vending (`terraform/platform/resource_groups`, `platform/projects.yaml`,
+  `pipelines/azure-devops/resource-groups.yml`, `scripts/setup/delegate-resource-group-vending.sh`/`.ps1`). The
+  vending identity can only create groups and assign *Contributor*, *Reader* or *Terraform Plan Reader* to listed
+  principals; it cannot delete groups or assign to itself. The deploy identity gets *Contributor* on its groups only;
+  the plan identity gets the custom *Terraform Plan Reader* (Reader plus Function App settings read, which plain
+  Reader is refused on during refresh). Owner and cost tags on every group. `prd` deploys only from `main` in the
+  Deploy stage too.
+- APIs: `api_management_api` uses OAuth 2.0 app roles (`app_roles`, `callers`, assignment required,
+  `validate-azure-ad-token`); `api_management_api_operation` checks `required_roles` per operation (403). No
+  authorization server client secret, no Graph application permissions, no subscription key output.
+- Guardrails: `scripts/security-scan.sh` (gitleaks on files and history, Checkov on Terraform and workflows) runs
+  in CI, every action is pinned to a commit SHA (Dependabot updates them), root modules commit
+  `.terraform.lock.hcl` and pipelines init with `-lockfile=readonly`, CODEOWNERS on roles and pipelines.
+- Bicep `naming` module with the same names as Terraform (`scripts/check-naming-parity.sh`).
+- Skills: both module skills start with a *Security first* section.
+- Diagrams: pipeline identities, declared connections, API OAuth app roles, guardrails (draw.io + PNG).
+- Tested live in Azure DevOps on `dev` (2026-12-14), with screenshots in
+  [docs/testing/live-tests.md](docs/testing/live-tests.md#2026-12-14-security-first): 100 of 100 orders keyless, SAS
+  refused with 401, shared key refused, exact Sender/Receiver roles; vending created 4 groups and 12 assignments, the
+  example deployed with Contributor on the groups only, 120 orders, `rbac-condition-check` 7/7, plan with *Terraform
+  Plan Reader*; API Management 401 without or with a wrong token, `Orders.Read` GET 200 and POST 403.
+- Next release, after their own live tests: Azure Policy assignments and API Management gateway logs.
+
+### Earlier unreleased changes
+
 - Docs: README and lessons wording cleaned up (plain labels instead of bold ones, first person). No change to code or modules.
 - Breaking (security): the pipeline identity can no longer give a role to itself. The condition on its *Role Based
   Access Control Administrator* role adds `PrincipalId ForAnyOfAllValues:GuidNotEquals {self}` to both the add and

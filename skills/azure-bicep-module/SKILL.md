@@ -7,6 +7,22 @@ description: Create or update Azure Bicep modules (basic and composite, includin
 
 Use this when adding or changing Bicep under `bicep/`. Keep the Bicep and Terraform modules conceptually the same: same layers, same names, same secure defaults. That way a reader can compare them side by side.
 
+## Security first
+
+Security wins over convenience and over "the template did it this way". It decides before every other rule here.
+
+* **Identity, not secrets.** Every connection between resources is managed identity plus an RBAC role. No account keys, connection strings with keys, SAS tokens or passwords in outputs, app settings, variables or pipelines. Where a service still needs a secret, the module puts it in Key Vault behind a reference and the README says why it cannot be identity-based yet.
+* **Turn the key paths off.** Storage `allowSharedKeyAccess`/`shared_access_key_enabled` false, Service Bus, Event Hubs and Cosmos DB `disableLocalAuth`/`local_authentication_enabled` false, SQL Entra-only, Key Vault RBAC mode, basic publishing credentials off.
+* **Azure Functions.** `AzureWebJobsStorage__accountName` (plus Storage Blob Data Owner, and Queue Data Contributor for queue triggers or Durable) instead of `AzureWebJobsStorage`; no `AzureWebJobsDashboard`; Flex Consumption (or a dedicated plan) instead of the Azure Files content share, whose connection string cannot use an identity on Consumption or Elastic Premium.
+* **Least privilege.** The smallest built-in role at the smallest scope (the resource, not the resource group or subscription); data roles for data, never Owner or Contributor for an app.
+* **Exact data roles, declared.** Each connection is declared (`from`, `to`, `kind`, `can`) and gets only its data role on the narrowest resource: sending to a topic is Azure Service Bus Data Sender on that topic, receiving is Data Receiver on that subscription, never both "just in case" and never namespace-wide. Roles come from the role catalogue; a missing one is added there, never replaced by a key.
+* **Network deny by default.** Key Vault, Storage and Service Bus start with `default_action = Deny` (or no public endpoint); open them only to our own subnets and private endpoints, or to a pipeline agent's IP for the time of a run.
+* **Pipelines get the least.** Separate identities for plan (Terraform Plan Reader: Reader plus reading app settings, on the environment's resource groups) and apply (Contributor on those resource groups only, conditioned RBAC Administrator), federated credentials only for protected environments, production only from `main`.
+* **APIs use OAuth 2.0 with app roles.** One app registration per API with roles such as `Orders.Read` / `Orders.Write`, `app_role_assignment_required = true`, callers assigned only the roles they need, and API Management `validate-azure-ad-token` checking the audience, the allowed clients and the role per operation. A subscription key is never the authentication.
+* **Secrets stay out of state.** Write-only arguments (`value_wo`) and ephemeral variables for the few secrets left; Key Vault with purge protection outside short-lived test environments.
+* **Never leak.** No keys, connection strings or tokens as module outputs; nothing secret in examples, docs, screenshots or commits.
+* **Say it when you see it.** A key, connection string or over-broad role found in passing is flagged with its identity-based replacement, even outside the task.
+
 ## 1. Layout
 
 ```

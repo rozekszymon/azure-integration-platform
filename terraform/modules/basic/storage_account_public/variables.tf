@@ -145,8 +145,8 @@ variable "loganalytics_diagnostic_setting" {
 }
 variable "shared_access_key_enabled" {
   type        = bool
-  description = "Allow Shared Key (account key / SAS) authorization. Set to false to force Entra ID auth."
-  default     = true
+  description = "Allow Shared Key (account key / SAS) authorization. Off by default: callers use Entra ID and a data role. Only the Azure Files content share of Consumption (Y1) and Elastic Premium plans still needs it."
+  default     = false
 }
 
 variable "public_network_access" {
@@ -158,7 +158,7 @@ variable "public_network_access" {
 variable "default_to_oauth_authentication" {
   type        = bool
   description = "Default to Entra ID authorization in the Azure portal."
-  default     = false
+  default     = true
 }
 
 variable "blob_versioning_enabled" {

@@ -1,0 +1,4 @@
+# False positives: a named value NAME in a test (no secret), a Key Vault name assert in an old test.
+b128a8c4e378524dbd73847d7c1e8ec4bf1c97c6:terraform/modules/basic/api_management_api/tests/oauth.tftest.hcl:hashicorp-tf-password:124
+dd60616675354c7c07ca8838b46d0086fca5bd2d:examples/azure/integration_platform/tests/plan.tftest.hcl:generic-api-key:28
+terraform/modules/basic/api_management_api/tests/oauth.tftest.hcl:hashicorp-tf-password:124

@@ -13,3 +13,12 @@ for dir in $(find terraform -name '*.tftest.hcl' -not -path '*/.terraform/*' -ex
   echo "==> test $dir"
   terraform -chdir="$dir" test
 done
+if command -v bicep >/dev/null 2>&1; then
+  for file in $(find bicep -name '*.bicep' -not -path '*/tests/*' | sort); do
+    echo "==> bicep build $file"
+    bicep build "$file" --stdout >/dev/null
+  done
+  ./scripts/check-naming-parity.sh
+else
+  echo "bicep not installed: skipping Bicep build and naming parity check"
+fi

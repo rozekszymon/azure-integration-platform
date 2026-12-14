@@ -18,7 +18,8 @@ parameters:
     type: object
     # - stage: dev                       # short name, used in stage names, tfvars and state key
     #   environment: dev                 # Azure DevOps Environment that holds approvals/checks
-    #   serviceConnection: sc-azure-dev  # ARM service connection (workload identity federation)
+    #   serviceConnection: sc-azure-dev  # ARM service connection (workload identity federation) of the apply
+    #   planServiceConnection: sc-azure-dev-plan  # optional: a Reader-only identity for the plan; defaults to serviceConnection
     #   dependsOn: Build                 # previous stage, e.g. Build or Deploy_dev
   - name: WorkingDirectory
     type: string
@@ -94,15 +95,22 @@ stages:
                     parameters:
                       name: plan
                       displayName: terraform plan
-                      serviceConnection: ${{ s.serviceConnection }}
+                      serviceConnection: ${{ coalesce(s.planServiceConnection, s.serviceConnection) }}
                       workingDirectory: $(Build.SourcesDirectory)/${{ parameters.WorkingDirectory }}
                       env:
                         ${{ each secret in parameters.TfVarSecrets }}:
                           TF_VAR_${{ secret }}: $(TF_VAR_${{ secret }})
+                        # A "true"/"false" value is turned into a YAML boolean and rendered as True/False;
+                        # Terraform only accepts lowercase, so booleans are written out explicitly.
                         ${{ each pair in parameters.TfVars }}:
-                          TF_VAR_${{ pair.key }}: ${{ pair.value }}
+                          ${{ if eq(format('{0}', pair.value), 'True') }}:
+                            TF_VAR_${{ pair.key }}: 'true'
+                          ${{ elseif eq(format('{0}', pair.value), 'False') }}:
+                            TF_VAR_${{ pair.key }}: 'false'
+                          ${{ else }}:
+                            TF_VAR_${{ pair.key }}: ${{ pair.value }}
                       script: |
-                        terraform init \
+                        terraform init -lockfile=readonly \
                           -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
                           -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
                           -backend-config="container_name=$(TFSTATE_CONTAINER)" \
@@ -160,6 +168,15 @@ stages:
               runOnce:
                 deploy:
                   steps:
+                    # Again here: with ProvisionInfra off there is no Plan stage, and the deployment must not run
+                    # from another branch either. The Branch control check on the environment is the real guard.
+                    - ${{ if containsValue(parameters.MainOnlyStages, s.stage) }}:
+                        - script: |
+                            if [ "$(Build.SourceBranch)" != refs/heads/main ]; then
+                              echo "##vso[task.logissue type=error]${{ s.stage }} deploys only from main, this run is on $(Build.SourceBranch)."
+                              exit 1
+                            fi
+                          displayName: ${{ s.stage }} only from main
                     - checkout: self
                     - template: terraform-install.yml
                       parameters:
@@ -179,7 +196,7 @@ stages:
                             tar -xf "$(Agent.TempDirectory)/plan.tar"
                             rm -f "$(Agent.TempDirectory)/plan.tar"
                           fi
-                          terraform init \
+                          terraform init -lockfile=readonly \
                             -backend-config="resource_group_name=$(TFSTATE_RESOURCE_GROUP)" \
                             -backend-config="storage_account_name=$(TFSTATE_STORAGE_ACCOUNT)" \
                             -backend-config="container_name=$(TFSTATE_CONTAINER)" \

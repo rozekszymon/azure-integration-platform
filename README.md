@@ -43,8 +43,9 @@ The output above is the real output of the example test in the [terraform workfl
   application (`function_app_stack`), built from 33 basic modules with one Azure resource each.
 - Private networking when you need it: one switch puts the platform in a VNet, with service endpoints or
   private endpoints and private DNS, tested live on Azure ([how to choose](docs/networking.md)).
-- No secrets: managed identities and least-privilege roles per topic and subscription instead of
-  connection strings; GitHub Actions and Azure DevOps pipelines that sign in with OIDC (plan, approval, apply).
+- Security first: no keys or connection strings anywhere, one exact data role per declared connection, OAuth 2.0
+  app roles for APIs, and pipelines that sign in with OIDC with the smallest role on the smallest scope
+  ([how](#security-first), tested live on 2026-12-14).
 - Tested before it touches Azure: `terraform test` with mocked providers in CI on every pull request.
 - Run on real Azure: sample .NET 10 publisher and subscriber function apps and a Service Bus load test, with
   every live run listed in [docs/testing](docs/testing/live-tests.md); the [lessons](docs/lessons/README.md) are written
@@ -70,9 +71,15 @@ terraform/
     composite/   combined modules built from basic modules: a whole layer or stack in one call
       networking/  network composites: VNet, subnets, NSGs, routes, private DNS and peering in one call
   examples/      complete root modules that combine composites, with plan tests
-bicep/           Bicep modules (coming soon), same basic/composite split
-pipelines/       deployment pipelines for Terraform: GitHub Actions and Azure DevOps (plan -> approval -> apply)
-scripts/         validate.sh and docs.sh
+  platform/      platform roots run by the platform team: resource group vending
+platform/        projects.yaml: which projects and environments get resource groups, owners, developer groups
+bicep/           Bicep modules (naming today, more coming), same basic/composite split
+pipelines/       deployment pipelines: GitHub Actions and Azure DevOps (plan -> approval -> apply), resource group vending
+src/             sample .NET 10 publisher and subscriber Function Apps
+tools/           load test for the message flow
+scripts/         validate.sh, docs.sh, security-scan.sh, setup/ (one-time identity and role setup), diagrams/
+skills/          Claude Code skills for these conventions
+docs/            security/, setup/, testing/ (live tests with screenshots), lessons/, standards/, diagrams/
 ```
 
 Start with a **composite** module when you want a working stack quickly; use **basic** modules when you
@@ -137,6 +144,26 @@ code, with OIDC instead of secrets. There is a reusable GitHub workflow
 integration platform. Setup and parameters: [pipelines/README.md](pipelines/README.md); connecting them to
 Azure step by step, with screenshots: [docs/setup/README.md](docs/setup/README.md).
 
+## Security first
+
+Every connection between people, applications, pipelines and Azure goes through Entra ID and gets exactly the
+rights it needs. There are no keys to fall back on.
+
+- No keys: Service Bus local auth and Storage shared key are off, no module outputs a key or connection string,
+  and the few secrets left are written with write-only `value_wo` so they never reach the state.
+- Declared connections: an application says what it talks to (`basic/connections`) and gets one data role on that
+  one resource, for example *Data Sender* on its topic, never namespace-wide.
+- Least-privilege pipelines: a vending pipeline creates the resource groups; the deploy identity gets *Contributor*
+  on those groups only and the plan identity a read-only custom role.
+- OAuth 2.0 for APIs: an app registration per API with app roles, checked per operation in API Management.
+- Guardrails: gitleaks and Checkov on every pull request, actions pinned to commit SHAs, provider lock files.
+
+![Pipeline identities: vending creates resource groups, deploy gets Contributor only on them](docs/diagrams/pipeline-identities.png)
+
+Rules and changed defaults: [docs/security/security-first.md](docs/security/security-first.md). Pipelines:
+[pipeline identities](docs/security/pipeline-identities.md). CI and supply chain: [guardrails](docs/security/guardrails.md).
+Upgrading from v0.2: [docs/upgrading.md](docs/upgrading.md).
+
 ## Least-privilege role assignments
 
 The pipelines create the role assignments the platform needs (a Function App reading its Service Bus
@@ -145,7 +172,7 @@ subscription, its own Key Vault and storage), but the pipeline identity is never
 [Constrain roles and principal types](https://learn.microsoft.com/en-us/azure/role-based-access-control/delegate-role-assignments-examples#example-constrain-roles-and-principal-types)
 condition:
 
-- it can add and remove only the 8 data roles of the [role catalogue](terraform/modules/basic/role_catalogue/roles.json),
+- it can add and remove only the roles of the [role catalogue](terraform/modules/basic/role_catalogue/roles.json),
 - only for `Group` and `ServicePrincipal`, never a single `User`,
 - Azure itself refuses anything else, and the modules check the same catalogue at `terraform plan`,
 - Key Vault uses the RBAC permission model, and `prd` deploys only from `main`.
@@ -163,7 +190,33 @@ Every change that deploys is planned, approved, applied and destroyed on a real 
 GitHub Actions and Azure DevOps pipelines, on top of the mocked `terraform test` in CI.
 The full list with what each run verified: [docs/testing/live-tests.md](docs/testing/live-tests.md).
 
-**Latest live run: 2026-12-10, Azure DevOps, `dev`, `network_mode` `public` and `private_endpoints`**
+**Latest live run: 2026-12-14, Azure DevOps, `dev`, security first** ([screenshots](docs/testing/live-tests.md#2026-12-14-security-first))
+
+No keys:
+
+- ✅ 100 of 100 orders delivered through Service Bus with managed identities only, 0 dead letters
+- ✅ A SAS token is refused with 401 (Service Bus local auth off), and the refusal is logged in Log Analytics
+- ✅ Storage refuses shared keys; Key Vault runs in RBAC mode with its firewall on Deny
+- ✅ Exact data roles: the publisher has only *Data Sender* on its topic, the subscriber only *Data Receiver* on its own subscription
+
+Least-privilege pipelines:
+
+- ✅ The vending pipeline created 4 tagged resource groups and 12 role assignments from `platform/projects.yaml`
+- ✅ The deploy identity has *Contributor* on those groups only and nothing on the subscription; the example (37 resources) and both apps deployed, 120 orders, 0 dead letters
+- ✅ The plan identity runs as *Terraform Plan Reader* and refreshes every resource; it cannot change anything
+- ✅ `rbac-condition-check`: 7 of 7, Azure refuses roles outside the catalogue, a `User`, and the identity itself
+
+OAuth 2.0 for APIs:
+
+- ✅ API Management without a token, with a token for another audience or a malformed one: 401
+- ✅ A caller with `Orders.Read`: `GET` 200, `POST` 403; a client without an assigned role gets no token
+
+| | |
+| --- | --- |
+| ![Service Bus local authentication disabled](docs/testing/images/2026-12-14/01-servicebus-local-auth-off.png) | ![Deploy identity: Contributor on its groups only](docs/testing/images/2026-12-14/09-deploy-identity-scope.png) |
+| ![A SAS token is refused with 401](docs/testing/images/2026-12-14/06-sas-token-401.png) | ![Orders.Read: GET 200, POST 403](docs/testing/images/2026-12-14/14-apim-read-200-write-403.png) |
+
+**Live run 2026-12-10, Azure DevOps, `dev`, `network_mode` `public` and `private_endpoints`**
 
 - ✅ Plan → approval → apply of the reviewed plan → app deploy → `terraform destroy`, from a feature branch
 - ✅ The plan file stays next to the state and is deleted after apply, also after a failed one; never a pipeline artifact
@@ -176,6 +229,7 @@ The full list with what each run verified: [docs/testing/live-tests.md](docs/tes
 
 **Earlier live runs**
 
+- ✅ 2026-12-11, Azure DevOps: the pipeline identity cannot give a role to itself (7 of 7 checks)
 - ✅ 2026-12-09, Azure DevOps: the pipeline identity can assign only the 8 catalogue roles, only to groups and service principals
 - ✅ 2026-12-08, GitHub Actions and Azure DevOps: `service_endpoints` and `private_endpoints`, temporary firewall opening for the agent
 - ✅ 2026-12-07, Azure DevOps: first end-to-end run of the stage templates
@@ -183,6 +237,7 @@ The full list with what each run verified: [docs/testing/live-tests.md](docs/tes
 
 **Not tested live yet**
 
+- ⏳ API Management gateway logs to Log Analytics and the Azure Policy layer (next release)
 - ⏳ `acc` and `prd` (zone-redundant plan, resource locks)
 - ⏳ GitHub Actions deploy job of the current pipeline version (runs from `main` after merge)
 - ⏳ Message flow in `private_endpoints` mode (needs a client inside the virtual network)
@@ -244,13 +299,15 @@ module "landing_zone" {
 * Every module declares its provider requirements in `versions.tf`.
 * Inputs that switch a resource on (`count`) take objects or explicit booleans (for example `diagnostics_enabled`),
   so plans work when the dependency is created in the same apply.
-* Secure defaults: TLS 1.2+, HTTPS only, no public blob access, no FTP/basic publishing, RBAC where available.
+* Secure defaults: Entra ID only (no local auth, shared keys or key outputs), TLS 1.2+, HTTPS only, no public blob
+  access, no FTP/basic publishing, Key Vault RBAC with its firewall on Deny.
 
 ## Development
 
 ```bash
 ./scripts/validate.sh   # terraform fmt -check, init + validate every module, terraform test for the examples
 ./scripts/docs.sh       # regenerate the inputs/outputs tables with terraform-docs
+./scripts/security-scan.sh  # gitleaks + Checkov, the same as the security job in CI
 pre-commit install      # optional: run fmt, validate and docs on every commit
 ```
 

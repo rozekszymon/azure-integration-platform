@@ -80,10 +80,8 @@ stages:
       OpenDataPlaneFirewalls: ${{ ne(parameters.NetworkMode, 'public') }}
       WorkingDirectory: ${{ variables.workingDirectory }}
       StateKeyPrefix: integration_platform-
-      # Variable groups integration-platform-dev, -tst, -acc, -prd hold TFSTATE_* and the secrets below.
+      # Variable groups integration-platform-dev, -tst, -acc, -prd hold TFSTATE_* only: the example has no secrets.
       VariableGroupName: integration-platform
-      TfVarSecrets:
-        - external_api_client_secret
       DeployApplicationTemplate: /deployment/IntegrationPlatform/application.yml@self
       Stages:
         - stage: dev

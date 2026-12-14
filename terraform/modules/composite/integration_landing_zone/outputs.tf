@@ -71,3 +71,11 @@ output "private_endpoint_ip_addresses" {
   description = "Sub-resource (vault, namespace) => private IP address of its private endpoint."
   value       = { for key, endpoint in module.private_endpoint : key => endpoint.private_ip_address }
 }
+
+output "security" {
+  description = "Security settings as deployed, for tests and reviews: the Service Bus namespace, the Key Vault, and the roles of the shared identity (none: declare connections instead)."
+  value = {
+    service_bus = module.service_bus.security
+    key_vault   = module.key_vault.security
+  }
+}

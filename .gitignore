@@ -419,3 +419,6 @@ terraform.rc
 # .NET
 bin/
 obj/
+# Root configurations commit their lock file (provider versions and hashes for linux, windows, macOS).
+!terraform/examples/*/.terraform.lock.hcl
+!terraform/platform/*/.terraform.lock.hcl

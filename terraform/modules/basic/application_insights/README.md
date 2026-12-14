@@ -59,5 +59,4 @@ module "application_insights" {
 | app\_id | n/a |
 | connection\_string | n/a |
 | id | n/a |
-| instrumentation\_key | n/a |
 <!-- END_TF_DOCS -->

@@ -32,6 +32,17 @@ run "plan_dev" {
   }
 
   assert {
+    condition = (
+      module.workload.resource_group_id == null &&
+      module.workload.resource_group_name == "rg-orders-dev-weu" &&
+      module.landing_zone.resource_group_name == "rg-shared-dev-weu" &&
+      module.publisher.resource_group_name == "rg-orders-publisher-dev-weu" &&
+      module.subscriber.resource_group_name == "rg-orders-subscriber-dev-weu"
+    )
+    error_message = "By default the deployment must not create resource groups: the vending pipeline creates them with the same names."
+  }
+
+  assert {
     condition     = module.workload.sku_name == "B2"
     error_message = "dev should use the non-production plan SKU."
   }
@@ -61,6 +72,34 @@ run "plan_dev" {
   assert {
     condition     = module.publisher.inbound_access.default_action == "Allow" && module.publisher.inbound_access.scm_uses_main_rules && length(output.deployer_scm_sites) == 0
     error_message = "In public mode the apps stay reachable and the SCM site follows the app's rules."
+  }
+  // Security first: no keys, no open vaults, no data role for the deployer, no namespace-wide roles.
+
+  assert {
+    condition     = !module.landing_zone.security.service_bus.local_auth_enabled
+    error_message = "Service Bus local (SAS) auth must be off: the apps connect with their managed identity."
+  }
+
+  assert {
+    condition = alltrue([for vault in [module.landing_zone.security.key_vault, module.subscriber.security.key_vault] : (
+      vault.rbac_authorization_enabled && vault.default_action == "Deny" && !vault.template_deployment_enabled && !vault.deployer_is_secrets_officer
+    )])
+    error_message = "Both Key Vaults use RBAC, deny by default, refuse ARM template reads and give the deployer no data role (Terraform writes no secrets)."
+  }
+
+  assert {
+    condition     = module.landing_zone.workload_identity == null
+    error_message = "No shared workload identity: each app has its own identity with exact roles."
+  }
+
+  assert {
+    condition     = keys(module.subscriber.service_bus_subscription_ids) == ["orders-subscriber"] && length(module.subscriber.security.connection_roles) == 0
+    error_message = "The subscriber gets Data Receiver on its own subscription only, nothing namespace-wide."
+  }
+
+  assert {
+    condition     = module.landing_zone.security.key_vault.purge_protection_enabled && module.landing_zone.security.key_vault.soft_delete_retention_days == 90
+    error_message = "Without dev.tfvars (acc, prd) the vaults keep purge protection and 90 days of retention."
   }
 }
 
@@ -114,6 +153,13 @@ run "plan_service_endpoints" {
   }
 
   assert {
+    condition = alltrue([for vault in [module.landing_zone.security.key_vault, module.subscriber.security.key_vault] : (
+      vault.default_action == "Deny"
+    )]) && length(output.deployer_firewalls) == 2
+    error_message = "Both vaults admit only the app subnet, and the pipeline opens only the two storage accounts it writes to."
+  }
+
+  assert {
     condition     = module.landing_zone.names.service_bus == "sbns-shared-dev-weu-01"
     error_message = "Shared names must not change with the network mode."
   }
@@ -149,6 +195,13 @@ run "plan_private_endpoints" {
   assert {
     condition     = toset(keys(module.subscriber.private_endpoint_ip_addresses)) == toset(["blob", "key_vault", "queue", "sites", "table"])
     error_message = "The subscriber also needs an endpoint for its dedicated Key Vault."
+  }
+
+  assert {
+    condition = alltrue([for vault in [module.landing_zone.security.key_vault, module.subscriber.security.key_vault] : (
+      !vault.public_network_access_enabled
+    )]) && !module.landing_zone.security.service_bus.public_network_access_enabled
+    error_message = "With private endpoints the vaults and Service Bus have no public endpoint at all."
   }
 
   assert {

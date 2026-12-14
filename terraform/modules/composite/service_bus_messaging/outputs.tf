@@ -11,11 +11,6 @@ output "endpoint" {
   value       = module.namespace.endpoint
 }
 
-output "primary_connection_string" {
-  value     = module.namespace.primary_access_connection_string
-  sensitive = true
-}
-
 output "queue_ids" {
   value = { for name, queue in module.queue : name => queue.id }
 }
@@ -27,4 +22,9 @@ output "topic_ids" {
 output "subscription_ids" {
   description = "Map of \"topic/subscription\" to subscription ID."
   value       = { for key, subscription in module.subscription : key => subscription.id }
+}
+
+output "security" {
+  description = "Security settings of the namespace as deployed (local_auth_enabled, public_network_access_enabled, minimum_tls_version)."
+  value       = module.namespace.security
 }

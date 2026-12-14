@@ -13,6 +13,12 @@ variable "resource_group_name" {
   description = "Name of the workload resource group (see the naming module: workload.resource_group)."
 }
 
+variable "create_resource_group" {
+  type        = bool
+  description = "Create the resource group. Set to false when the resource group vending pipeline (terraform/platform/resource_groups) creates it and this deployment only gets Contributor on it."
+  default     = true
+}
+
 variable "service_plan_name" {
   type        = string
   description = "Name of the App Service plan (see the naming module: workload.app_service_plan)."

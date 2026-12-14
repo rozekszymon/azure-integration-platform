@@ -12,6 +12,10 @@ resource "azurerm_api_management" "api_management" {
   virtual_network_type = var.virtual_network_type
   public_ip_address_id = var.public_ip_address_id
 
+  // Older management API versions return secrets (named values, keys) in plain reads; block them.
+  min_api_version               = var.min_api_version
+  public_network_access_enabled = var.public_network_access_enabled
+
   dynamic "virtual_network_configuration" {
     for_each = var.virtual_network_type == null ? [] : [1]
     content {
@@ -61,10 +65,24 @@ resource "azurerm_api_management_logger" "apim_logger" {
   resource_id         = var.api_management_logger_settings.application_insights_id
 
   application_insights {
-    // Prefer the connection string; the instrumentation key is kept for backwards compatibility.
-    connection_string   = var.api_management_logger_settings.connection_string
-    instrumentation_key = var.api_management_logger_settings.connection_string == null ? var.api_management_logger_settings.instrumentation_key : null
+    connection_string = var.api_management_logger_settings.connection_string
+    // Entra ID authentication to Application Insights ("SystemAssigned" or a user-assigned identity's client ID),
+    // so the Application Insights resource can disable local (key) authentication.
+    identity_client_id = var.api_management_logger_settings.identity_client_id
   }
+
+  depends_on = [azurerm_role_assignment.logger_telemetry]
+}
+
+// Entra ID authentication of the logger: the service's identity sends telemetry with Monitoring Metrics Publisher
+// (role catalogue: application_insights / send_telemetry) on that Application Insights resource only.
+resource "azurerm_role_assignment" "logger_telemetry" {
+  count = var.api_management_logger_settings != null ? (var.api_management_logger_settings.identity_client_id == "SystemAssigned" ? 1 : 0) : 0
+
+  scope                = var.api_management_logger_settings.application_insights_id
+  role_definition_name = "Monitoring Metrics Publisher"
+  principal_id         = azurerm_api_management.api_management.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
 }
 
 resource "azurerm_api_management_diagnostic" "apim_diagnostic" {
@@ -134,50 +152,51 @@ resource "azurerm_monitor_diagnostic_setting" "diagnostic_setting" {
 #############          Azure AD          #############
 ######################################################
 
-data "azuread_client_config" "current" {}
+// Optional Entra ID sign-in for the developer portal. Off by default: APIs are called with OAuth 2.0 tokens
+// (api_management_api), the portal is not needed for that. When enabled, the app registration has only the
+// delegated User.Read permission (no application permissions such as Directory.Read.All, no implicit grant),
+// and its client secret is short-lived and write-only: it never lands in the plan or the state.
 
-resource "azuread_application" "application" {
-  display_name = var.name
-  owners       = concat([data.azuread_client_config.current.object_id], var.owners)
+data "azuread_client_config" "current" {
+  count = var.developer_portal_sign_in ? 1 : 0
+}
+
+resource "azuread_application" "developer_portal" {
+  count            = var.developer_portal_sign_in ? 1 : 0
+  display_name     = "${var.name}-developer-portal"
+  owners           = concat([data.azuread_client_config.current[0].object_id], var.owners)
+  sign_in_audience = "AzureADMyOrg"
 
   web {
     redirect_uris = concat(["${azurerm_api_management.api_management.developer_portal_url}/signin"], var.redirect_uris)
-
-    implicit_grant {
-      id_token_issuance_enabled = true
-    }
   }
 
   required_resource_access {
     resource_app_id = "00000003-0000-0000-c000-000000000000" # Microsoft Graph
 
     resource_access {
-      id   = "e1fe6dd8-ba31-4d61-89e7-88639da4683d" # User.Read
+      id   = "e1fe6dd8-ba31-4d61-89e7-88639da4683d" # User.Read (delegated)
       type = "Scope"
-    }
-    resource_access {
-      id   = "df021288-bdef-4463-88db-98f22de89214" # User.Read.All
-      type = "Role"
-    }
-    resource_access {
-      id   = "7ab1d382-f21e-4acd-a863-ba3e13f7da61" # Directory.Read.All
-      type = "Role"
     }
   }
 }
 
-resource "azuread_application_password" "password" {
-  application_id = azuread_application.application.id
-}
-
 resource "azurerm_api_management_identity_provider_aad" "identity_provider_aad" {
+  count               = var.developer_portal_sign_in ? 1 : 0
   resource_group_name = var.resource_group_name
   api_management_name = azurerm_api_management.api_management.name
-  client_id           = azuread_application.application.client_id
-  client_secret       = azuread_application_password.password.value
+  client_id           = azuread_application.developer_portal[0].client_id
+  client_secret       = var.developer_portal_client_secret
   allowed_tenants     = var.allowed_tenants
   signin_tenant       = var.signin_tenant
   client_library      = "MSAL-2"
+
+  lifecycle {
+    precondition {
+      condition     = var.developer_portal_client_secret != null
+      error_message = "Set developer_portal_client_secret when developer_portal_sign_in is true."
+    }
+  }
 }
 
 locals {

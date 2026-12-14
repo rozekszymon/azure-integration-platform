@@ -1,5 +1,5 @@
-# Non-secret settings for acc. Secrets come from the pipeline as TF_VAR_* variables,
-# the subscription from the service connection (ARM_SUBSCRIPTION_ID).
+# Settings for acc. There are no secrets: every connection uses a managed identity,
+# and the subscription comes from the service connection (ARM_SUBSCRIPTION_ID).
 environment    = "acc"
 workload       = "orders"
 location       = "westeurope"

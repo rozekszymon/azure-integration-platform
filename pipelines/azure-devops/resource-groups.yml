@@ -1,0 +1,44 @@
+# Resource group vending: creates the resource groups of every project in platform/projects.yaml with the naming
+# module, tags them, locks acc and prd, and gives the deployment identity Contributor and the plan identity Reader
+# on each of them (terraform/platform/resource_groups). A new project is a pull request to platform/projects.yaml;
+# after the merge this pipeline runs, plans, waits for the approval on the environment, and applies.
+#
+# Its identity (sc-azure-iac-vending-<env>) holds only the custom role "Resource Group Vendor" and a conditioned
+# RBAC Administrator (scripts/setup/delegate-resource-group-vending.sh): it can create resource groups, not delete
+# them, and assign only Contributor or Reader, only to the listed identities and groups.
+#
+# Needs, per environment <env>: service connection sc-azure-iac-vending-<env>, Environment
+# resource-groups-<env> with an approval and Branch control (refs/heads/main), and variable group
+# resource-groups-<env>: TFSTATE_* and TF_VAR_deployment_principal_id, TF_VAR_plan_principal_id,
+# TF_VAR_developer_groups (JSON, e.g. {"orders": "<group object id>"}).
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [platform/projects.yaml, terraform/platform/resource_groups]
+# No PR runs: the vending identity can grant roles, so it never runs code from a branch that is not reviewed.
+# The PR itself is checked by terraform test (tests/plan.tftest.hcl) in CI.
+pr: none
+
+parameters:
+  - name: Environments
+    type: object
+    default: [dev]
+
+stages:
+  - template: templates/stages.yml
+    parameters:
+      ProvisionInfra: true
+      DeployApplication: false
+      WorkingDirectory: terraform/platform/resource_groups
+      StateKeyPrefix: resource_groups-
+      VariableGroupName: resource-groups
+      TfVarSecrets: [deployment_principal_id, plan_principal_id, developer_groups]
+      # Every environment's vending only from main: this pipeline grants roles.
+      MainOnlyStages: ${{ parameters.Environments }}
+      Stages:
+        - ${{ each env in parameters.Environments }}:
+            - stage: ${{ env }}
+              environment: resource-groups-${{ env }}
+              serviceConnection: sc-azure-iac-vending-${{ env }}
+              dependsOn: []

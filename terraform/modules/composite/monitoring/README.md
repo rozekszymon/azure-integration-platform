@@ -55,7 +55,6 @@ module "monitoring" {
 | ---- | ----------- |
 | application\_insights\_connection\_string | n/a |
 | application\_insights\_id | n/a |
-| application\_insights\_instrumentation\_key | n/a |
 | log\_analytics\_workspace\_customer\_id | Workspace (customer) GUID, used by agents and queries. |
 | log\_analytics\_workspace\_id | Resource ID of the Log Analytics workspace. Pass this to the log\_analytics\_workspace\_id inputs of other modules. |
 | log\_analytics\_workspace\_name | n/a |

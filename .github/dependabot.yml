@@ -1,0 +1,13 @@
+# Keeps the SHA-pinned GitHub Actions and the Terraform providers of the root configurations up to date.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directories:
+      - /terraform/examples/integration_platform
+      - /terraform/platform/resource_groups
+    schedule:
+      interval: weekly

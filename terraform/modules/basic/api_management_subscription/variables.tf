@@ -21,8 +21,12 @@ variable "resource_group_name" {
 
 variable "product_name" {
   type        = string
-  description = "Product id to scope the subscription to. Null scopes it to all APIs."
-  default     = null
+  description = "Product id to scope the subscription to. Required: an all-APIs key is not allowed."
+
+  validation {
+    condition     = var.product_name != null && var.product_name != ""
+    error_message = "Scope the subscription to one product."
+  }
 }
 
 variable "state" {
