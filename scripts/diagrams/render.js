@@ -7,7 +7,7 @@ const webapp = process.env.DRAWIO_WEBAPP || '/tmp/drawio/repo/src/main/webapp';
   const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 1600, height: 1000 } });
   page.on('pageerror', e => console.log('pageerror', e.message));
   const tmp = path.join(webapp, '_render.html');
-  fs.writeFileSync(tmp, '<!DOCTYPE html><html><body style="margin:0;background:#fff"><div id="d" style="display:inline-block;padding:20px"></div><script src="js/viewer-static.min.js"></script></body></html>');
+  fs.writeFileSync(tmp, '<!DOCTYPE html><html><body style="margin:0;background:#08080a"><div id="d" style="display:inline-block;padding:20px"></div><script src="js/viewer-static.min.js"></script></body></html>');
   for (const file of process.argv.slice(2)) {
     await page.goto('file://' + tmp);
     await page.waitForFunction(() => typeof GraphViewer === 'function');

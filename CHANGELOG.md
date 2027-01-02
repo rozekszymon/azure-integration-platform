@@ -4,6 +4,11 @@ All notable changes to this repository. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+### Look
+
+- New banner, least-privilege picture and all ten diagrams on black, with the colours in `scripts/diagrams/make.py`. The
+  content of the diagrams is unchanged.
+
 ### Security first
 
 Breaking. Upgrade steps: [docs/upgrading.md](docs/upgrading.md). Rules and changed defaults:

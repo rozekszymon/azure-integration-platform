@@ -6,14 +6,14 @@
 
 <p align="center">
   <a href="https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml"><img src="https://github.com/rozekszymon/azure-integration-platform/actions/workflows/terraform.yml/badge.svg" alt="terraform"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-674AFC.svg" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F78FF.svg" alt="License: MIT"></a>
   <a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest"><img src="https://img.shields.io/badge/azurerm-5.x-844FBA.svg?logo=terraform&logoColor=white" alt="azurerm 5.x"></a>
   <img src="https://img.shields.io/badge/Azure-Service%20Bus%20%C2%B7%20Functions-0078D4.svg?logo=microsoftazure&logoColor=white" alt="Azure">
   <img src="https://img.shields.io/badge/.NET%2010-isolated%20Functions-512BD4.svg?logo=dotnet&logoColor=white" alt=".NET 10">
   <a href="skills"><img src="https://img.shields.io/badge/Claude%20Code-skills-D97757.svg" alt="Claude Code skills"></a>
   <a href="https://www.linkedin.com/in/szymon-rozek-2455b4156/"><img src="https://img.shields.io/badge/LinkedIn-Szymon%20Ro%C5%BCek-0A66C2.svg?logo=linkedin&logoColor=white" alt="LinkedIn"></a>
   <a href="https://x.com/szymon_rozek"><img src="https://img.shields.io/badge/X-@szymon__rozek-000000.svg?logo=x&logoColor=white" alt="X"></a>
-  <a href="https://github.com/rozekszymon/azure-integration-platform/stargazers"><img src="https://img.shields.io/github/stars/rozekszymon/azure-integration-platform?style=flat&color=674AFC" alt="GitHub stars"></a>
+  <a href="https://github.com/rozekszymon/azure-integration-platform/stargazers"><img src="https://img.shields.io/github/stars/rozekszymon/azure-integration-platform?style=flat&color=3F78FF" alt="GitHub stars"></a>
 </p>
 
 **An Azure integration platform (Service Bus, Function Apps, Key Vault, API Management, Logic Apps) as layered
